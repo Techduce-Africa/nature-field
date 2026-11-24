@@ -1,0 +1,88 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+
+interface RouterContextValue {
+  pathname: string;
+  search: string;
+  navigate: (to: string, replace?: boolean) => void;
+}
+
+const RouterContext = createContext<RouterContextValue | null>(null);
+
+export function RouterProvider({ children }: { children: React.ReactNode }) {
+  const [locationState, setLocationState] = useState(() => ({
+    pathname: window.location.pathname || '/',
+    search: window.location.search || '',
+  }));
+
+  useEffect(() => {
+    const handlePop = () => {
+      setLocationState({
+        pathname: window.location.pathname || '/',
+        search: window.location.search || '',
+      });
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, []);
+
+  const navigate = useCallback((to: string, replace = false) => {
+    const url = new URL(to, window.location.origin);
+    if (replace) {
+      window.history.replaceState({}, '', url.pathname + url.search);
+    } else {
+      window.history.pushState({}, '', url.pathname + url.search);
+    }
+    setLocationState({
+      pathname: url.pathname || '/',
+      search: url.search || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  return (
+    <RouterContext.Provider
+      value={{
+        pathname: locationState.pathname,
+        search: locationState.search,
+        navigate,
+      }}
+    >
+      {children}
+    </RouterContext.Provider>
+  );
+}
+
+export function useRouter(): RouterContextValue {
+  const ctx = useContext(RouterContext);
+  if (!ctx) {
+    throw new Error('useRouter must be used inside RouterProvider');
+  }
+  return ctx;
+}
+
+export function matchRoutePattern(
+  pattern: string,
+  pathname: string
+): Record<string, string> | null {
+  const cleanPattern = pattern.replace(/\/+$/, '') || '/';
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+
+  if (cleanPattern === cleanPath) return {};
+
+  const patternParts = cleanPattern.split('/').filter(Boolean);
+  const pathParts = cleanPath.split('/').filter(Boolean);
+
+  if (patternParts.length !== pathParts.length) return null;
+
+  const params: Record<string, string> = {};
+  for (let i = 0; i < patternParts.length; i += 1) {
+    const pp = patternParts[i];
+    const actual = pathParts[i];
+    if (pp.startsWith(':')) {
+      params[pp.slice(1)] = decodeURIComponent(actual);
+    } else if (pp !== actual) {
+      return null;
+    }
+  }
+  return params;
+}

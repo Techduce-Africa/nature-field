@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: Nature Field Connected Foundation
+  version: 1.0.0
+servers:
+  - url: /api/foundation/v1
+paths:
+  /health:
+    get:
+      responses:
+        '200': { description: API process is responding }
+  /ready:
+    get:
+      responses:
+        '200': { description: Foundation database is ready }
+        '503': { description: Database or foundation schema unavailable }
+  /auth/sign-in/email:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/CommandHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200': { description: Better Auth session issued via Set-Cookie }
+        '401': { description: Invalid credentials }
+        '403': { description: Request denied }
+        '429': { description: Rate limit exceeded }
+  /auth/sign-out:
+    post:
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CommandHeader'
+      responses:
+        '200': { description: Session revoked }
+        '403': { description: Request denied }
+  /session:
+    get:
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200':
+          description: Active staff session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, canManageDrafts]
+                properties:
+                  email: { type: string, format: email }
+                  canManageDrafts: { type: boolean }
+        '401': { description: Sign-in required }
+        '403': { description: Active staff permission required }
+  /drafts:
+    get:
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200':
+          description: Up to 50 recent drafts owned by the authenticated staff member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [drafts]
+                properties:
+                  drafts:
+                    type: array
+                    items: { $ref: '#/components/schemas/Draft' }
+        '401': { description: Sign-in required }
+        '403': { description: Active staff administrator required }
+    post:
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CommandHeader'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z0-9_-]{16,80}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200': { $ref: '#/components/responses/SavedDraft' }
+        '201': { $ref: '#/components/responses/SavedDraft' }
+        '400': { description: Invalid label, JSON or key }
+        '401': { description: Sign-in required }
+        '403': { description: Active staff administrator and accepted origin required }
+        '409': { description: Request key already assigned to a different label }
+        '413': { description: Request body exceeds limit }
+  /audit:
+    get:
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200': { description: Up to 50 recent audit events for the authenticated staff administrator }
+        '401': { description: Sign-in required }
+        '403': { description: Active staff administrator required }
+components:
+  securitySchemes:
+    SessionCookie: { type: apiKey, in: cookie, name: better-auth.session_token }
+  parameters:
+    CommandHeader:
+      name: X-NF-Request
+      in: header
+      required: true
+      schema: { type: string, const: foundation }
+  schemas:
+    Draft:
+      type: object
+      required: [id, label, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        createdAt: { type: string, format: date-time }
+  responses:
+    SavedDraft:
+      description: Created draft or the matching idempotent replay
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [draft]
+            properties:
+              draft: { $ref: '#/components/schemas/Draft' }

@@ -1,0 +1,22 @@
+Screen ID,Approved PRD meaning,Current HTML meaning observed,Audit status
+SC-029,Distributor Application Status,Distributor landing page,Mismatch — rebuild/remap
+SC-030,Distributor Overview,Distributor application wizard,Mismatch — rebuild/remap
+SC-031,Wholesale Shop (X),Tiered Pricing,Mismatch — rebuild/remap
+SC-032,Wholesale Product (X),Downline Network,Mismatch — rebuild/remap
+SC-033,Bulk Cart (X),Performance Analytics,Mismatch — rebuild/remap
+SC-034,Distributor Orders,Distributor Dashboard,Mismatch — rebuild/remap
+SC-035,Distributor Order Detail,Wholesale Orders list,Mismatch — rebuild/remap
+SC-036,Referrals,Referral Programme,Potential match — verify detail-level scope
+SC-037,Referral Detail,Cashback Wallet,Mismatch — rebuild/remap
+SC-038,Cashback,KYC Verification,Mismatch — rebuild/remap
+SC-039,Cashback History,Marketing Resources,Mismatch — rebuild/remap
+SC-040,Verification / KYC,Distributor Profile,Mismatch — rebuild/remap
+SC-041,Resources (X),Social Sharing Tools,Mismatch — rebuild/remap
+SC-042,Distributor Profile,Support,Mismatch — rebuild/remap
+SC-043,Support,Notifications,Mismatch — rebuild/remap
+SC-050,Wholesale Rules (X),Tier Configuration,Mismatch — rebuild/remap
+SC-051,Bulk Orders (X),Downline Network Admin,Mismatch — rebuild/remap
+SC-052,Referral Hierarchy,Wholesale administration,Mismatch — rebuild/remap
+SC-053,Cashback Ledger,Referral administration,Mismatch — rebuild/remap
+SC-054,Cashback Approvals,Cashback Administration,Partial — verify approvals and audit states
+SC-057,Distributor Activity Reports (X),CRM Integration Settings,Mismatch — rebuild/remap

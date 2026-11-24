@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String       @id
+  name          String
+  email         String       @unique
+  emailVerified Boolean
+  image         String?
+  createdAt     DateTime
+  updatedAt     DateTime
+  sessions      Session[]
+  accounts      Account[]
+  staff         StaffAccess?
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt   DateTime?
+  refreshTokenExpiresAt  DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+
+  @@index([identifier])
+}
+
+enum StaffRole {
+  admin
+  viewer
+}
+
+enum StaffStatus {
+  invited
+  active
+  suspended
+}
+
+model StaffAccess {
+  userId String      @id
+  user   User        @relation(fields: [userId], references: [id])
+  role   StaffRole
+  status StaffStatus
+  drafts SettingDraft[]
+  events AuditEvent[]
+}
+
+model SettingDraft {
+  id         String      @id @default(uuid())
+  ownerId    String
+  owner      StaffAccess @relation(fields: [ownerId], references: [userId])
+  requestKey String
+  label      String      @db.VarChar(100)
+  createdAt  DateTime    @default(now())
+
+  @@unique([ownerId, requestKey])
+  @@index([ownerId, createdAt])
+}
+
+model AuditEvent {
+  id            String      @id @default(uuid())
+  actorId       String
+  actor         StaffAccess @relation(fields: [actorId], references: [userId])
+  action        String
+  resourceId    String
+  correlationId String
+  occurredAt    DateTime    @default(now())
+  outbox        OutboxEvent?
+
+  @@index([actorId, occurredAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  auditId     String    @unique
+  audit       AuditEvent @relation(fields: [auditId], references: [id])
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([processedAt, createdAt])
+}

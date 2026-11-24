@@ -1,0 +1,126 @@
+# Nature Field — Digital Commerce & Distributor Management Platform (Frontend)
+
+Complete, responsive, modular React + TypeScript frontend implementation for **New Nature Beauty Cosmetics Ltd**, reconciling:
+- **Nature Field PRD v4.2** (60-screen canonical inventory `SC-001`–`SC-060` + `E`/`B`/`X`/`F` scope governance)
+- **Screen ID Mismatch Register** (restoring canonical mapping for `SC-029`–`SC-043`, `SC-050`–`SC-054`, `SC-057`)
+- **Chinaza's Figma Designs** (Homepage Option A editorial hierarchy, Shop filter layout, Product Detail purchase column, Cart, and Checkout)
+- **Claude HTML Prototype** (operational screen patterns elevated into connected, maintainable React components)
+
+---
+
+## Architecture & Directory Structure
+
+```
+src/
+├── app/
+│   ├── router.tsx               # History-API SPA router & dynamic route matcher
+│   └── AppStateContext.tsx      # Connected application state (cart, orders, applications, KYC, cashback, CMS, RBAC, audit)
+├── components/
+│   ├── BrandMark.tsx            # Provisional Nature Field emblem (marked draft pending final artwork)
+│   ├── PortalSwitcherStrip.tsx  # Prototype experience switcher (Public, Customer, Distributor, Admin, Optional X, 60-Screen Map)
+│   ├── ProductCard.tsx          # Storefront product card with illustrative price & quick-add
+│   └── ui.tsx                   # Accessible shared primitives (Button, FormField, StatusBadge, StatCard, Modal, ToastHost)
+├── data/
+│   ├── screenRegistry.ts        # Canonical 60-screen inventory (SC-001 to SC-060)
+│   ├── screenRegistry.test.ts   # Unit tests verifying 60 screens & scope flags
+│   └── mockData.ts              # Governance-compliant illustrative datasets
+├── features/
+│   ├── public/                  # SC-001 to SC-014 + /screen-map explorer
+│   ├── commerce/                # SC-015 to SC-021 (Shop, Category, Product Detail, Search, Cart, Checkout, Confirmation)
+│   ├── customer/                # SC-022 to SC-028 (Auth, Overview, Orders, Order Detail, Profile, Addresses, Recovery)
+│   ├── distributor/             # SC-029, SC-030, SC-034..SC-040, SC-042, SC-043
+│   ├── admin/                   # SC-044..SC-049, SC-052..SC-056, SC-058..SC-060
+│   └── extensions/              # Segregated Optional (X) screens: SC-031, SC-032, SC-033, SC-041, SC-050, SC-051, SC-057
+├── layouts/
+│   ├── PublicCommerceLayout.tsx # Storefront header, mobile drawer & botanical green footer
+│   └── PortalLayouts.tsx        # Customer, Distributor, Admin & Optional (X) portal shells
+├── styles/
+│   ├── tokens.json              # Exportable design token source
+│   └── tokens.ts                # TypeScript token palette & typography helpers
+├── types/index.ts               # Full TypeScript domain models
+└── utils/
+    ├── commerce.ts              # Pure filtering, cart math, cashback ledger summary & sponsor cycle guard
+    ├── commerce.test.ts         # Node test suite for pure commerce & hierarchy logic
+    └── validation.ts            # Inline form validation rules
+```
+
+## Five Experiences & Scope Governance
+
+- **Experience A — Public Website (`SC-001`–`SC-014`)**: Brand home (Option A editorial hierarchy), corporate about, validated contact & FAQs, distributor opportunity overview/application, learning journal, and policy drafts.
+- **Experience B — Ecommerce (`SC-015`–`SC-021`)**: Live catalogue filtering/sorting, category collections, product detail with SKU variants & tabs, global search, shopping bag, validated checkout with simulated payment states (`Success`, `Pending`, `Failed`), and order confirmation receipts.
+- **Experience C — Customer Account (`SC-022`–`SC-028`)**: Sign-in/registration simulation, account hub, live order tracking (`SC-024`/`SC-025` reflecting newly placed orders), editable profile, full address book CRUD, and 3-step password recovery.
+- **Experience D — Baseline Distributor Centre (`SC-029`, `SC-030`, `SC-034`–`SC-040`, `SC-042`, `SC-043`)**: Application status tracking & correction resubmission (`SC-029`), overview (`SC-030`), own purchases, privacy-masked referrals (`SC-036`/`SC-037`), 4-state cashback ledger (`Estimated`, `Pending`, `Approved`, `Reversed` — with no self-withdrawal button), metadata-only KYC upload (`SC-040`), business profile, and support ticketing (`SC-043`).
+- **Experience E — Business Administration (`SC-044`–`SC-049`, `SC-052`–`SC-056`, `SC-058`–`SC-060`)**: Live KPI dashboard, order queue & status transitions, catalogue publishing synced to storefront, customer & distributor account directories, application review (`SC-048`), 3-level sponsor tree & anti-cycle checker (`SC-052`), cashback approvals & reversals with maker-checker notes (`SC-054`), restricted KYC review (`SC-055`), sales summaries, CMS editing (`SC-058`), RBAC staff management (`SC-059`), and live append-only audit feed (`SC-060`).
+- **Segregated Optional Extensions (`X`)**: `SC-031`, `SC-032`, `SC-033`, `SC-041`, `SC-050`, `SC-051`, `SC-057` are isolated under `/extensions/*` and excluded from baseline menus pending formal commercial sign-off.
+
+## Running Locally (VS Code & Node.js)
+
+```bash
+npm install
+npm run dev       # Starts the demo server on port 3100
+npm run lint      # TypeScript check (tsc --noEmit)
+npm run build     # Production Vite bundle
+npx --yes tsx --test src/data/screenRegistry.test.ts src/utils/commerce.test.ts
+```
+
+## Backend Integration Readiness Notes
+
+### Connected development slice
+
+Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud database is needed locally.
+
+1. Download the Windows x64 PostgreSQL **18** interactive installer from the [official Windows download page](https://www.postgresql.org/download/windows/), which links to EDB. Run it as administrator. Select **PostgreSQL Server** and **Command Line Tools** (pgAdmin is optional; Stack Builder is not needed). Use the default installation/data directories and port `5432` unless they conflict. Set and retain a strong `postgres` administrator password locally. Keep `listen_addresses` at `localhost`, do not add remote `pg_hba.conf` entries or open the firewall, and keep password authentication for loopback connections.
+2. Open PowerShell and connect with the administrator password at the prompt:
+
+   ```powershell
+   Set-Location 'C:\Users\DELL\antigravity\Nature-Field'
+   $pg = 'C:\Program Files\PostgreSQL\18\bin'
+   & "$pg\psql.exe" -h 127.0.0.1 -p 5432 -U postgres -d postgres -W
+   ```
+
+   At the `psql` prompt, run the following, entering different generated passwords when `\password` prompts. These are local, non-superuser roles; do not reuse the administrator password.
+
+   ```sql
+   SHOW server_version;
+   SHOW listen_addresses;
+   CREATE ROLE nf_dev LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+   \password nf_dev
+   CREATE DATABASE nature_field_dev OWNER nf_dev;
+   CREATE ROLE nf_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+   \password nf_test
+   CREATE DATABASE nature_field_test OWNER nf_test;
+   \q
+   ```
+
+3. Copy `.env.example` to `.env` if it does not already exist. Set `DATABASE_URL` to the development role and database, percent-encoding special characters in the password, and populate `BETTER_AUTH_SECRET` with a local random value generated with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep both out of Git, chat and logs. Provision an explicitly disposable development identity:
+
+   ```powershell
+   npm.cmd ci
+   npm.cmd run db:generate
+   npm.cmd run db:check
+   npm.cmd run db:migrate
+   $env:NF_ALLOW_DEV_SEED = 'true'
+   npm.cmd run db:seed -- staff@example.test admin
+   Remove-Item Env:\NF_ALLOW_DEV_SEED
+   ```
+
+4. From the project directory in separate PowerShell terminals run `npm.cmd run backend:dev`, `npm.cmd run dev:connected`, and `npm.cmd run worker:dev`. Open `http://127.0.0.1:3100/admin/auth`. The API binds to `127.0.0.1:3101`; `/api/foundation/v1/health` checks liveness and `/api/foundation/v1/ready` checks database readiness. The connected session does not authorise other demo routes. Connected mode is excluded from the default frontend build.
+5. For integration and browser tests, stop development servers, use a **separate** PowerShell terminal and set its process-local `DATABASE_URL` to the test role and `nature_field_test`. Set a separate `BETTER_AUTH_SECRET`. Run `npm.cmd run db:migrate`, `npm.cmd run test:backend`, `npx.cmd --no-install playwright install chromium`, and `npm.cmd run test:e2e`. Use only synthetic test records. Run `npm.cmd test`, `npm.cmd run lint`, and `npm.cmd run build` for demo regression and compilation.
+
+The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\foundation.sqlite`. It is not read by the new backend, and no legacy or demo data is imported. Keep a private recovery copy until cutover is verified.
+
+**Backup and restore:** Use an access-controlled directory outside the repository. Prompt for passwords rather than placing them on the command line. Restore into a new database owned by `nf_dev`; verify records and readiness there before redirecting any development process. Never restore over a working database.
+
+```powershell
+& "$pg\pg_dump.exe" -h 127.0.0.1 -U nf_dev -W -Fc -f 'C:\PrivateBackups\nature_field_dev.dump' nature_field_dev
+& "$pg\createdb.exe" -h 127.0.0.1 -U postgres -W -O nf_dev nature_field_restore
+& "$pg\pg_restore.exe" -h 127.0.0.1 -U nf_dev -W --no-owner --no-privileges --exit-on-error -d nature_field_restore 'C:\PrivateBackups\nature_field_dev.dump'
+```
+
+The [REST OpenAPI contract](./server/openapi.yaml) covers the connected foundation. The outbox worker acknowledges only internal audit markers; it does not deliver external events. Private filesystem storage is an unexposed adapter, not a KYC or media endpoint. Before production, deploy a same-origin API/frontend configuration over HTTPS, separate migration and runtime privileges, and approve identity recovery/invitation, MFA and storage operations.
+
+1. **Authoritative Pricing & Totals**: Cart and Checkout display explicit *illustrative* prices and delivery fee placeholders (`₦2,500`). Production checkout must recalculate prices, shipping zones, discounts, and taxes exclusively on the backend.
+2. **Payment Verification**: Checkout simulates payment states (`Paid`, `Pending`, `Failed`) for QA testing; production requires server-verified webhook reconciliation before fulfilling orders or accruing cashback.
+3. **Authentication & RBAC**: Portal Switcher strip at the top is a prototype inspection bar. Replace with server-issued sessions, real password hashing/verification, and strict role middleware.
+4. **KYC Private Storage**: KYC file fields submit metadata references only (`nin_slip_****.pdf`) to avoid exposing PII in client state. Production must upload to encrypted private object storage with signed time-limited reviewer URLs.
+5. **DuceCRM Sync**: Support enquiries (`SC-003`, `SC-043`) persist locally with `Logged (CRM Unverified)` and record a warning in `SC-060` until DuceCRM API entitlement is confirmed.

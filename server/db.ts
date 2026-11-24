@@ -1,0 +1,16 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client';
+
+export function connectDatabase(url: string) {
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString: url, connectionTimeoutMillis: 3000 }) });
+}
+
+export type Database = ReturnType<typeof connectDatabase>;
+
+export async function postgresVersion(db: Database) {
+  const [server] = await db.$queryRaw<{ version: string; major: number }[]>`
+    SELECT current_setting('server_version') AS version,
+           current_setting('server_version_num')::integer / 10000 AS major`;
+  if (server?.major !== 18) throw new Error('PostgreSQL 18 is required.');
+  return server.version;
+}
