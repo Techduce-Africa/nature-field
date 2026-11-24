@@ -106,3 +106,26 @@ Direct automated HTTP probing verified all 58 canonical routes return **HTTP 200
 - **Sanitized Persistence**: `src/services/storage.ts` explicitly strips sensitive keys prior to writing to `nf.v2.business_state` and `nf.v2.demo_session`.
 - **Demo Mode Isolation**: Authentication is clearly isolated behind `IAuthService` and labeled as simulated demonstration.
 - **Commercial Accuracy Safeguards**: Unapproved pricing, tax rates, delivery fees, cashback percentages, and KYC approval rules are transparently flagged with illustrative notices and documented in `OPEN_DECISIONS.md`.
+
+---
+
+## 6. Core Stack Foundation Acceptance — PostgreSQL 18 / Prisma 7 / Better Auth (2026-11-24)
+
+Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `127.0.0.1:55432`; separate `nf_dev`/`nf_test` roles and databases). Credentials are confined to gitignored `.env`/`.env.test`.
+
+| # | Acceptance criterion | Result | Evidence |
+|---|----------------------|--------|----------|
+| 1 | PostgreSQL 18 installed and reachable | PASS | `select version()` → PostgreSQL 18.7; `npm run db:check` → "Connected to PostgreSQL 18.7" |
+| 2 | Prisma migrations apply | PASS | `prisma migrate deploy` applied `20261124000000_foundation`; re-run → "No pending migrations" (exit 0) |
+| 3 | Express backend starts on PostgreSQL | PASS | `/health` 200, DB-backed `/ready` 200 with correlation IDs logged |
+| 4 | Better Auth sign-in and sign-out | PASS | Supertest sign-in issues HttpOnly session cookie; sign-out → subsequent request 401; Playwright sign in/out |
+| 5 | Protected routes enforce server-side authz | PASS | Unauth `/drafts` 401; viewer create 403; cross-origin write 403; caller-supplied `actorId` rejected 400; non-owner sees empty list |
+| 6 | Records persist across restart | PASS | Draft read back after a new Prisma client/app instance (Supertest) and after Playwright page reload |
+| 7 | Audit and outbox operations | PASS | One correlated audit row per draft, matching `X-Correlation-Id`; one linked outbox row; append-only trigger rejects delete |
+| 8 | Database-backed automated tests pass | PASS | `npm run test:backend` → 2/2 (incl. idempotent replay 200 and `409` key conflict) |
+| 9 | Playwright verifies real browser flow | PASS | `npm run test:e2e` → 1 passed (sign in → create draft → reload/persist → sign out) in Chrome |
+| 10 | Frontend production build succeeds | PASS | `npm run build` → built; `npm test` → 17/17; `tsc --noEmit` → 0 errors |
+| 11 | Git baseline established safely | PARTIAL | Local repo + verified checkpoint commit; secrets ignored/untracked. No remote configured; push and repository identity need user authorization |
+| 12 | Documentation reflects verified state | PASS | PROJECT_STATE §10, CHANGELOG, OPEN_DECISIONS OD-19, ADR-001 and README updated |
+
+**Not live / pending decisions:** hosted deployment and CI run, migration-vs-runtime privilege separation, identity recovery/invitation/MFA delivery, S3-compatible storage provider, and a trusted-proxy IP configuration for Better Auth rate limiting (currently a harmless loopback warning). No external provider integration is enabled.

@@ -69,6 +69,21 @@ npx --yes tsx --test src/data/screenRegistry.test.ts src/utils/commerce.test.ts
 
 Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud database is needed locally.
 
+> **Installation options.** If you have administrator rights, use **Option A** (the EDB interactive installer, port 5432). If you do not have admin rights, or the installer is unavailable, use **Option B** (the EDB binary archive as a user-level instance) — this is the method currently provisioned on this machine, listening on **127.0.0.1:55432** because another process already uses 5432. Pick one; the role/database, env, migration and run steps (3–5) are identical apart from the port in `DATABASE_URL`.
+>
+> **Option B (no admin, user-level instance):**
+> ```powershell
+> # Download the official EDB binary archive and extract only what the server needs.
+> $pg = "$env:USERPROFILE\pg-bin"
+> # (download postgresql-18.x-windows-x64-binaries.zip from get.enterprisedb.com, then:)
+> tar.exe -xf "$pg\pg18.zip" -C $pg            # extracts to $pg\pgsql
+> $bin = "$pg\pgsql\bin"; $data = "$pg\data"
+> & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 --pwfile=<pwfile> -E UTF8 --locale=C
+> Add-Content "$data\postgresql.conf" "`nlisten_addresses = '127.0.0.1'`nport = 55432`nlogging_collector = on`nlog_directory = 'log'`n"
+> & "$bin\pg_ctl.exe" -D $data start          # stop later with: pg_ctl -D $data -m fast stop
+> ```
+> Then create the roles/databases with `psql` exactly as in Option A, connecting with `-p 55432`, and grant each role its schema: `ALTER SCHEMA public OWNER TO nf_dev;` (and `nf_test` in the test database).
+
 1. Download the Windows x64 PostgreSQL **18** interactive installer from the [official Windows download page](https://www.postgresql.org/download/windows/), which links to EDB. Run it as administrator. Select **PostgreSQL Server** and **Command Line Tools** (pgAdmin is optional; Stack Builder is not needed). Use the default installation/data directories and port `5432` unless they conflict. Set and retain a strong `postgres` administrator password locally. Keep `listen_addresses` at `localhost`, do not add remote `pg_hba.conf` entries or open the firewall, and keep password authentication for loopback connections.
 2. Open PowerShell and connect with the administrator password at the prompt:
 
@@ -104,8 +119,8 @@ Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud 
    Remove-Item Env:\NF_ALLOW_DEV_SEED
    ```
 
-4. From the project directory in separate PowerShell terminals run `npm.cmd run backend:dev`, `npm.cmd run dev:connected`, and `npm.cmd run worker:dev`. Open `http://127.0.0.1:3100/admin/auth`. The API binds to `127.0.0.1:3101`; `/api/foundation/v1/health` checks liveness and `/api/foundation/v1/ready` checks database readiness. The connected session does not authorise other demo routes. Connected mode is excluded from the default frontend build.
-5. For integration and browser tests, stop development servers, use a **separate** PowerShell terminal and set its process-local `DATABASE_URL` to the test role and `nature_field_test`. Set a separate `BETTER_AUTH_SECRET`. Run `npm.cmd run db:migrate`, `npm.cmd run test:backend`, `npx.cmd --no-install playwright install chromium`, and `npm.cmd run test:e2e`. Use only synthetic test records. Run `npm.cmd test`, `npm.cmd run lint`, and `npm.cmd run build` for demo regression and compilation.
+4. From the project directory in separate PowerShell terminals run `npm.cmd run backend:dev`, `npm.cmd run dev:connected`, and `npm.cmd run worker:dev`. Open `http://127.0.0.1:3100/admin/auth`. `BETTER_AUTH_URL` must match the frontend origin you open (it is the trusted origin for sign-in); use `http://127.0.0.1:3100` for the default dev port. The API binds to `127.0.0.1:3101`; `/api/foundation/v1/health` checks liveness and `/api/foundation/v1/ready` checks database readiness. The connected session does not authorise other demo routes. Connected mode is excluded from the default frontend build.
+5. For integration and browser tests, stop development servers, use a **separate** PowerShell terminal and set its process-local `DATABASE_URL` to the test role and `nature_field_test` (a gitignored `.env.test` is convenient). Set a separate `BETTER_AUTH_SECRET`. Run `npm.cmd run db:migrate`, `npm.cmd run test:backend`, and `npm.cmd run test:e2e` (the Playwright config uses the installed Chrome via `channel: 'chrome'`; set `NF_E2E_PORT` and a matching `BETTER_AUTH_URL` if 3100 is busy). Use only synthetic test records. Run `npm.cmd test`, `npm.cmd run lint`, and `npm.cmd run build` for demo regression and compilation.
 
 The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\foundation.sqlite`. It is not read by the new backend, and no legacy or demo data is imported. Keep a private recovery copy until cutover is verified.
 

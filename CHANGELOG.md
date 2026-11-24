@@ -6,9 +6,10 @@ All meaningful implementation, architectural, verification, and documentation ch
 
 ## [2026-11-24] — Approved Core Stack and PostgreSQL Cutover
 
-- Recorded the approved core stack, replaced the connected foundation's SQLite runtime path with PostgreSQL/Prisma and Better Auth code, and retained the old database as a private recovery artefact.
+- Recorded the approved core stack, replaced the connected foundation's SQLite runtime path with PostgreSQL/Prisma and Better Auth code. No legacy SQLite artefact existed locally, so none was imported.
 - Added development provisioning, the internal outbox worker, an unexposed local storage adapter, OpenAPI, PostgreSQL integration and browser test coverage, and a GitHub Actions workflow. No provider connection or feature beyond the foundation was enabled.
-- Documented native Windows setup and backup/restore. Verified Prisma generation/schema validation, existing tests, type check, frontend build and unauthenticated API guards. Chrome verified sign-in panel rendering only. PostgreSQL-backed acceptance and hosted CI are pending; prior SQLite evidence is historical.
+- **Installed and verified native PostgreSQL 18.7 locally** (EDB binary archive, user-level `pg_ctl` instance on loopback 55432 after a demonstrated 5432 conflict on this shared machine; separate least-privilege dev/test roles and databases). Applied the initial Prisma migration (tables, FKs, draft check constraints, append-only audit trigger) and confirmed idempotency. Verified backend startup and DB-backed readiness, Supertest integration (permissions, ownership, idempotent replay, key conflict, durable correlated audit, outbox linkage, append-only rejection, session revocation, persistence across reconnect), the Playwright connected Chrome flow, 17 unit tests, type check, production build and zero audit advisories.
+- Initialised a local Git repository with a verified checkpoint commit; secrets excluded and untracked. No remote configured and nothing pushed. PostgreSQL acceptance gate passed; hosted CI, deployment, provider integration, recovery/invitation/MFA delivery and storage-provider selection remain pending.
 
 ---
 

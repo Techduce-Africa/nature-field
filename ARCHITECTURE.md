@@ -128,6 +128,10 @@ When backend APIs and identity infrastructure are introduced:
 3. Move pricing calculation, inventory deduction, order state machine, cashback policy math, and KYC document authorization to server-authoritative handlers (`PROJECT_GOVERNANCE.md` §6.4).
 4. Optional further code-splitting/decomposition of individual screen components into per-screen files can be performed without changing service contracts.
 
+### 2.1 Implemented connected foundation increment (2026-11-24)
+
+The first increment of this path is implemented and verified alongside the demo, not replacing it. A modular Express backend (`server/`) runs on Node.js 24 with **PostgreSQL 18**, **Prisma 7** (typed data access, reviewed migration, append-only audit trigger), **Better Auth** (server-derived identity; staff status, role and resource-ownership checks; no public staff registration), **Zod** validation, a REST/OpenAPI contract (`server/openapi.yaml`), correlation IDs, a transactional outbox + worker, and a private filesystem storage adapter behind a `PrivateStorage` interface. It is reached only through the opt-in connected admin surface and is excluded from the default frontend build. Scope is deliberately limited to staff sign-in and account-owned draft labels — no commercial configuration is activated. The remaining adapter swaps in §2 (catalogue, orders, pricing, inventory, cashback, governance, etc.) remain future work on this foundation.
+
 ---
 
 ## 3. Expanded Product Experience Target — Proposed, Not Implemented
