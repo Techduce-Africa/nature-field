@@ -115,6 +115,7 @@ export interface IOnboardingService {
   resubmitApplicationCorrection(
     state: PersistedBusinessState,
     applicationId: string,
+    distributorId: string,
     payload: { city: string; channelFocus: string; note?: string },
     actor: string
   ): Promise<PersistedBusinessState>;

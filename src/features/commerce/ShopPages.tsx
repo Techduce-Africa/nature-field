@@ -22,12 +22,20 @@ import {
 
 const CATEGORIES = [
   'All',
+  'Organic',
   'Hair Shampoo',
   'Hair Conditioner',
   'Hair Cream',
-  'Oils & Serums',
   'Styling & Care',
 ];
+
+const CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  Organic: 'Botanical care and scalp-focused products for daily moisture and a considered routine.',
+  'Hair Shampoo': 'Cleanse, soften and refresh natural, relaxed or chemically treated hair.',
+  'Hair Conditioner': 'Moisturise, soften and detangle with leave-in or rinse-out conditioner options.',
+  'Hair Cream': 'Nourish the scalp and support daily moisture and styling.',
+  'Styling & Care': 'Define and maintain natural hair with controlled, everyday styling care.',
+};
 
 const HAIR_NEEDS = [
   'All',
@@ -109,8 +117,8 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
       <PageHeader
         screenId={isCategoryScreen ? 'SC-016' : 'SC-015'}
         scope="E"
-        title={isCategoryScreen ? `${initialCategory}` : 'Shop Nature Field'}
-        subtitle="Published botanical haircare essentials with illustrative NGN (₦) pricing and stock state."
+        title={isCategoryScreen ? `${initialCategory}` : 'Natural care, thoughtfully made'}
+        subtitle="Explore the Nature Field collection by haircare need, formula and everyday routine."
         actions={
           <Button
             variant="outline"
@@ -123,6 +131,54 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
           </Button>
         }
       />
+
+      {isCategoryScreen && (
+        <section className="mb-8 border-y border-[#E4E5DC] py-6">
+          <p className="max-w-2xl text-sm leading-7 text-[#5A6258]">
+            {CATEGORY_DESCRIPTIONS[String(initialCategory)] ??
+              'Explore the Nature Field collection for your routine.'}
+          </p>
+        </section>
+      )}
+
+      {!isCategoryScreen && (
+        <section className="relative isolate mb-10 overflow-hidden rounded-[16px] bg-[#1D472D] text-white">
+          <img
+            src="/assets/revamp/nf-source-1.jpg"
+            alt=""
+            className="absolute inset-0 -z-10 h-full w-full object-cover object-[65%_35%]"
+          />
+          <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(16,43,28,0.96)_0%,rgba(16,43,28,0.88)_45%,rgba(16,43,28,0.35)_100%)]" />
+          <div className="px-6 py-8 sm:px-10 sm:py-9">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A4B07C]">
+              Shop the collection
+            </p>
+            <h2 className="mt-3 max-w-lg font-editorial text-4xl font-medium leading-[1.06] sm:text-5xl">
+              Care for every part of your washday.
+            </h2>
+            <p className="mt-5 max-w-lg text-sm leading-7 text-[#DDE5D5]">
+              Cleanse, condition, treat and style with products selected for natural, relaxed and protective hair routines.
+            </p>
+          </div>
+        </section>
+      )}
+
+      <div className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-[12px] bg-[#E4E5DC] sm:grid-cols-3 lg:grid-cols-6">
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => {
+              cat === 'All' ? navigate('/shop') : navigate(`/shop/category/${encodeURIComponent(cat)}`);
+            }}
+            className={`min-h-20 bg-white px-3 py-4 text-sm font-semibold transition-colors hover:bg-[#F5F1E5] ${
+              category === cat ? 'text-[#285B3B]' : 'text-[#3F463D]'
+            }`}
+          >
+            {cat === 'All' ? 'All care' : cat}
+          </button>
+        ))}
+      </div>
 
       {isCategoryScreen && (
         <div className="mb-6 flex flex-wrap gap-2">
@@ -265,7 +321,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
                   setQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search products, needs, or SKU (e.g. NF-OIL-100)..."
+                placeholder="Search products, needs, or SKU (e.g. 0003-6)..."
                 aria-label="Filter shop products"
                 className={`${inputClassName} pl-9`}
               />
@@ -414,6 +470,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <img
               src={activeImage}
               alt={`${product.name} visual`}
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg';
+              }}
               className="h-full w-auto max-w-full rounded-xl object-contain shadow-sm ring-1 ring-black/8"
             />
           </div>
@@ -433,9 +493,6 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </button>
             ))}
           </div>
-          <p className="text-xs text-[#5A6258]">
-            Illustrative packaging concept — final production bottle artwork and labels TBC by client.
-          </p>
         </div>
 
         {/* Contiguous Purchase Module */}
@@ -444,7 +501,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6258]">
               <span className="font-mono font-medium text-[#285B3B]">SKU: {selectedVariant.sku}</span>
               <StatusBadge
-                label={selectedVariant.inStock ? `In Stock (${selectedVariant.stockQty} available)` : 'Out of Stock'}
+                label={
+                  selectedVariant.inStock
+                    ? 'Catalogue availability: In Stock'
+                    : 'Out of Stock'
+                }
                 tone={selectedVariant.inStock ? 'success' : 'danger'}
               />
             </div>
@@ -485,7 +546,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         : 'border-[#CFD2C4] bg-white text-[#252B25] hover:bg-[#F5F1E5]'
                     }`}
                   >
-                    {v.label} — {formatNgn(v.illustrativePriceNgn)}
+                    {v.label}, {formatNgn(v.illustrativePriceNgn)}
                   </button>
                 ))}
               </div>
@@ -633,7 +694,7 @@ export function SearchPage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search e.g. Shampoo, Shea, Protective Styles, NF-OIL-100..."
+          placeholder="Search e.g. Shampoo, Shea, Protective Styles, 0003-6..."
           className={`${inputClassName} pl-11 py-3.5 text-base`}
         />
       </div>

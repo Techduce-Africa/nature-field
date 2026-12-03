@@ -1,5 +1,24 @@
 # Nature Field — Quality Assurance & Release-Candidate Verification Report
 
+## Slice 2 access review — 2026-11-25
+
+The historical report below predates the standalone access changes. Slice 2 is **not yet at its requested completion gate**: customer/distributor identity, real invitation and delivery, verified verification/reset outcomes, and a complete browser walkthrough remain unavailable or unverified.
+
+| Area | Implemented and tested | Connected / remaining |
+|---|---|---|
+| Customer sign-in, registration, recovery and reset | Forms, field validation, visibility controls, optional marketing choice, unavailable feedback and navigation tested. | No customer identity service, session, authoritative redirect, duplicate-account response, delivery or token validation. Marketing choice is not saved. |
+| Customer verification | Six inputs, advance/backspace/paste, masked query destination and unavailable resend tested. | No delivery, actual cooldown, verification pending/invalid/expired/success or verified email destination. Query email is not server-verified. |
+| Customer exceptions | Expired/ended-session notice, unavailable service and input errors tested. | Revocation, restriction, duplicate submissions against a service, network errors, server sign-out and authenticated return are not connected or tested. |
+| Distributor application | Local demo submission-to-status reference handoff and approved-state separation tested; correction interface remains demo-only. | No authoritative application lookup, provisioning, invitation, activation, KYC or eligibility services. |
+| Distributor and staff invitation | Separate credential and acknowledgement forms, validation and explicit unavailable/unknown-token feedback tested. | No invitation delivery, approved invitation terms, token verification, expiry/revocation decision or activation confirmation. |
+| Distributor sign-in/recovery/reset | Forms, sign-in and recovery unavailable feedback, and responsive rendering tested. | No distributor identity or recovery service; eligibility and KYC outcomes cannot be established. Reset submission and correction/KYC state transitions were not fully exercised in this run. |
+| Staff sign-in | Connected sign-in, invalid credentials, session restoration/expiry, sign-out, suspended access, viewer denial and protected drafts tested. | Better Auth is connected only to the local foundation. Staff recovery, invitation, MFA, remote revocation management and other admin screens are not connected. |
+| Layout and accessibility | Access routes checked for zero overflow at 390, 768 and 1440px; verification keyboard focus/paste and password visibility tested. Slice 1 navigation and customer overflow regressions pass. | No full assistive-technology audit or exhaustive keyboard testing of every control. |
+
+Evidence: frontend Playwright **21 passed**, connected Playwright **5 passed**, PostgreSQL integration **2 passed**, unit tests **17 passed**, `npm.cmd run lint` and `npm.cmd run build` passed; `git diff --check` passed. The build reports existing Vite `__dirname` and large-chunk warnings. Better Auth reports a shared rate-limit bucket because a trusted client IP is not configured.
+
+An attempted new video walkthrough was blocked because the integrated browser reported the page as hidden even after requesting visibility. Screenshots were captured by Playwright; no new walkthrough is claimed. Typed customer/distributor identity adapter contracts and server-authoritative workflow states remain to be designed against supported services.
+
 > **Last updated:** 2026-11-24  
 > **Milestone:** Release Candidate Audit & Verification  
 > **Status:** All tests passing (17/17), TypeScript clean (0 errors), production build verified, all 58 routes operational (HTTP 200).
@@ -88,6 +107,8 @@ Direct automated HTTP probing verified all 58 canonical routes return **HTTP 200
 - **Product Detail**: Multi-variant selector (250ml vs 500ml) updates unit price, stock availability badge, and SKU indicator; image gallery toggles smoothly.
 - **Cart & Checkout**: Adding to bag increments persisted cart count; quantity steppers calculate illustrative subtotal; checkout form enforces email, recipient name, phone, and delivery address validation; payment simulation supports Paid, Pending Verification, and Declined branches.
 - **Account & Order History**: Verified orders persist to `/account/orders` with live stage tracker (`Pending Verification` -> `Processing` -> `Dispatched` -> `Delivered`); address book allows creating and deleting non-default Nigerian delivery addresses.
+- **Gate 1 customer responsiveness (SC-023–SC-027)**: Run `npm.cmd run test:e2e -- --config e2e\customer-responsive.config.ts` for the frontend-only Chrome regression at 390px and 1440px. It checks page width and the placement of the Logout and Back to Shop buttons on all five screens. No database or connected backend is required.
+- **Portal navigation**: The same frontend-only suite covers customer, distributor and administration navigation at 390px, 768px and 1440px, including mobile drawer focus and dismissal, the persistent desktop sidebar, and role-filtered links alongside the existing route guards.
 
 ### B. Distributor Journey
 - **Acquisition & Application**: Explored opportunity (`/distributors`) and walkthrough (`/distributors/how-it-works`); submitted application form (`/distributors/apply`) validating sponsor code against active distributor roster; generated unique application tracking reference.
@@ -129,3 +150,9 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 | 12 | Documentation reflects verified state | PASS | PROJECT_STATE §10, CHANGELOG, OPEN_DECISIONS OD-19, ADR-001 and README updated |
 
 **Not live / pending decisions:** hosted deployment and CI run, migration-vs-runtime privilege separation, identity recovery/invitation/MFA delivery, S3-compatible storage provider, and a trusted-proxy IP configuration for Better Auth rate limiting (currently a harmless loopback warning). No external provider integration is enabled.
+
+## 7. Reconciliation evidence boundaries (2026-11-25)
+
+- The [story reconciliation extract](./docs/reconciliation/Nature_Field_60_Screen_Story_Reconciliation.csv) records all 60 story QA outcomes as `Not Run`, with design approval pending and client approval `Pending`. This is distinct from the recorded engineering tests in §§1–6; no customer UAT or release approval is inferred.
+- The historical route-probe summary in §3 reports 58 routes, while the lists contain 62 path examples. Both the original count and lists are preserved. Do not recast the examples as 62 verified probes or interpret HTTP 200 as workflow acceptance.
+- The foundation evidence records draft readback with a new Prisma client/app instance and after browser reload, and verifies audit/outbox row linkage. It does not document a full process-restart test or a worker retry/dead-letter run. No application tests were rerun for the documentation integration.

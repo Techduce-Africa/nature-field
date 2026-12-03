@@ -20,6 +20,7 @@ import {
   filterAndSortProducts,
   formatNgn,
   removeCartItem,
+  scopeDistributorApplications,
   scopeDistributorCashback,
   scopeDistributorOrders,
   scopeDistributorReferrals,
@@ -40,18 +41,18 @@ test('formatNgn formats Nigerian Naira cleanly without decimals', () => {
 
 test('filterAndSortProducts filters by category, search query, stock, and price sorting', () => {
   const shampoos = filterAndSortProducts(SEED_PRODUCTS, { category: 'Hair Shampoo' });
-  assert.equal(shampoos.length, 2);
+  assert.equal(shampoos.length, 3);
 
   const inStockShampoos = filterAndSortProducts(SEED_PRODUCTS, {
     category: 'Hair Shampoo',
     inStockOnly: true,
   });
-  assert.equal(inStockShampoos.length, 1);
-  assert.equal(inStockShampoos[0].slug, 'hair-revitalizing-shampoo');
+  assert.equal(inStockShampoos.length, 3);
+  assert.equal(inStockShampoos[0].slug, 'nature-field-shampoo');
 
-  const queryMatches = filterAndSortProducts(SEED_PRODUCTS, { query: 'NF-OIL-100' });
+  const queryMatches = filterAndSortProducts(SEED_PRODUCTS, { query: '0003-6' });
   assert.equal(queryMatches.length, 1);
-  assert.equal(queryMatches[0].id, 'nf-prod-04');
+  assert.equal(queryMatches[0].id, 'nf-prod-02');
 
   const sortedAsc = filterAndSortProducts(SEED_PRODUCTS, { sortBy: 'price-asc' });
   assert.ok(
@@ -61,25 +62,25 @@ test('filterAndSortProducts filters by category, search query, stock, and price 
 });
 
 test('Cart operations add, increment, update, remove, and compute pickup vs courier delivery totals', () => {
-  let cart = addCartItem([], 'nf-prod-01', 'v-01-250', 2);
-  cart = addCartItem(cart, 'nf-prod-01', 'v-01-250', 1);
-  cart = addCartItem(cart, 'nf-prod-04', 'v-04-100', 1);
+  let cart = addCartItem([], 'nf-prod-01', 'v-01-100g', 2);
+  cart = addCartItem(cart, 'nf-prod-01', 'v-01-100g', 1);
+  cart = addCartItem(cart, 'nf-prod-02', 'v-02-100ml', 1);
   assert.equal(cart.length, 2);
   assert.equal(cart[0].quantity, 3);
 
   const courierSummary = calculateCartSummary(cart, SEED_PRODUCTS, 'Courier Delivery (Illustrative)');
   assert.equal(courierSummary.itemCount, 4);
-  assert.equal(courierSummary.subtotalNgn, 3200 * 3 + 4200);
+  assert.equal(courierSummary.subtotalNgn, 3500 * 3 + 3500);
   assert.equal(courierSummary.deliveryFeeNgn, 2500);
-  assert.equal(courierSummary.totalNgn, 16300);
+  assert.equal(courierSummary.totalNgn, 16500);
 
   const pickupSummary = calculateCartSummary(cart, SEED_PRODUCTS, 'Lagos Hub Pickup (Illustrative)');
   assert.equal(pickupSummary.deliveryFeeNgn, 0);
-  assert.equal(pickupSummary.totalNgn, 13800);
+  assert.equal(pickupSummary.totalNgn, 14000);
 
-  cart = updateCartItemQty(cart, 'nf-prod-01', 'v-01-250', 0);
+  cart = updateCartItemQty(cart, 'nf-prod-01', 'v-01-100g', 0);
   assert.equal(cart.length, 1);
-  cart = removeCartItem(cart, 'nf-prod-04', 'v-04-100');
+  cart = removeCartItem(cart, 'nf-prod-02', 'v-02-100ml');
   assert.equal(cart.length, 0);
   assert.equal(calculateCartSummary(cart, SEED_PRODUCTS).totalNgn, 0);
 });
@@ -175,6 +176,23 @@ test('Distributor scoping isolates own purchases, cashback ledger, and downline 
 
   const activeRefs = scopeDistributorReferrals(SEED_REFERRALS, activeDist);
   assert.ok(activeRefs.length >= 1);
+});
+
+test('distributor application scoping exposes only explicitly linked demo records for all four accounts', () => {
+  const expectedApplicationIdsByDistributor: Record<string, string[]> = {
+    'dist-001': ['app-003'],
+    'dist-002': [],
+    'dist-003': [],
+    'dist-004': [],
+  };
+
+  for (const [distributorId, expectedIds] of Object.entries(expectedApplicationIdsByDistributor)) {
+    assert.deepEqual(
+      scopeDistributorApplications(SEED_APPLICATIONS, distributorId).map((application) => application.id),
+      expectedIds
+    );
+  }
+  assert.deepEqual(scopeDistributorApplications(SEED_APPLICATIONS, ''), []);
 });
 
 test('Triage queue builders surface pending operations, KYC compliance, and finance exceptions', () => {

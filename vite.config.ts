@@ -5,9 +5,13 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(({ command, mode }) => {
-  const connected = command === 'serve' && mode === 'connected';
+  const demo = command === 'serve' && (mode === 'development' || mode === 'test');
+  const connected = !demo;
   return {
-    define: { __NF_CONNECTED__: JSON.stringify(connected) },
+    define: {
+      __NF_CONNECTED__: JSON.stringify(connected),
+      __NF_DEMO__: JSON.stringify(demo),
+    },
     plugins: [
       react(),
       tailwindcss(),

@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpRight,
+  BadgeCheck,
   ArrowLeft,
   CheckCircle2,
   Copy,
   FileUp,
   Lock,
+  Network,
+  Package,
   ShieldCheck,
+  TrendingUp,
 } from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
@@ -27,8 +32,20 @@ import {
   inputClassName,
   toneForStatus,
 } from '../../components/ui';
+import {
+  buildOrderTrendPoints,
+  DashboardMetric,
+  DashboardRange,
+  DashboardSectionHeading,
+  InteractiveBarChart,
+  TrendPoint,
+} from '../../components/DashboardAnalytics';
 import { KycDocumentRecord } from '../../types';
-import { formatNgn, summarizeCashbackByStatus } from '../../utils/commerce';
+import {
+  formatNgn,
+  scopeDistributorApplications,
+  summarizeCashbackByStatus,
+} from '../../utils/commerce';
 
 // Partner Demo Sign-In Route (/distributor/auth)
 export function DistributorAuthPage() {
@@ -47,10 +64,24 @@ export function DistributorAuthPage() {
 
 // SC-029 Application Status
 export function DistributorApplicationStatusPage() {
-  const { applications, resubmitApplicationCorrection, isBusy, lastError, clearError } = useAppState();
-  const { navigate } = useRouter();
-  const [selectedId, setSelectedId] = useState(applications[0]?.id ?? '');
-  const activeApp = applications.find((a) => a.id === selectedId) ?? applications[0];
+  const { applications, demoSession, resubmitApplicationCorrection, isBusy, lastError, clearError } = useAppState();
+  const { navigate, search } = useRouter();
+  const reference = new URLSearchParams(search).get('reference');
+  const [selectedId, setSelectedId] = useState('');
+  const isDistributor = demoSession.isAuthenticated &&
+    (demoSession.role === 'approved_distributor' || demoSession.role === 'distributor_applicant') &&
+    Boolean(demoSession.activeDistributorId);
+  const distributorApplications = isDistributor
+    ? scopeDistributorApplications(applications, demoSession.activeDistributorId ?? '')
+    : [];
+  const guestReferenceApplications = demoSession.role === 'public_visitor' && reference
+    ? applications.filter((application) => application.reference === reference)
+    : [];
+  const visibleApplications = isDistributor ? distributorApplications : guestReferenceApplications;
+  const activeApp =
+    visibleApplications.find((application) => application.id === selectedId) ??
+    visibleApplications.find((application) => application.reference === reference) ??
+    visibleApplications[0];
 
   const [cityEdit, setCityEdit] = useState(activeApp?.city ?? '');
   const [channelEdit, setChannelEdit] = useState(activeApp?.channelFocus ?? '');
@@ -65,12 +96,20 @@ export function DistributorApplicationStatusPage() {
 
   if (!activeApp) {
     return (
-      <EmptyState
-        title="No distributor application found"
-        description="Submit a new distributor onboarding application to track review status."
-        actionLabel="Apply as Distributor"
-        onAction={() => navigate('/distributors/apply')}
-      />
+      <div className="space-y-6">
+        <PageHeader
+          screenId="SC-029"
+          scope="B"
+          title="Distributor Application Status"
+          subtitle="Track onboarding review state and respond to reviewer correction requests."
+        />
+        <EmptyState
+          title="No local demo application found"
+          description="This tracker only shows applications linked to your demo distributor account. Real application status is not connected."
+          actionLabel="Apply as Distributor"
+          onAction={() => navigate('/distributors/apply')}
+        />
+      </div>
     );
   }
 
@@ -87,18 +126,23 @@ export function DistributorApplicationStatusPage() {
           </Button>
         }
       />
+      <p role="status" className="rounded-xl border border-[#F7D89C] bg-[#FEF6E7] p-4 text-sm text-[#704607]">
+        Demo only: this tracker uses local sample data and is not an authoritative application status.
+        Application approval, account provisioning, activation, KYC and commercial eligibility are separate.
+      </p>
 
       {/* Switch sample application states */}
       <div className="rounded-xl border border-[#E4E5DC] bg-white p-4">
         <label htmlFor="sc029-select" className="block text-xs font-semibold uppercase tracking-wider text-[#5A6258] mb-2">
-          Inspect Application State (Your Submitted / Sample Applications)
+          Inspect Application State (Your Applications)
         </label>
         <select
           id="sc029-select"
           value={activeApp.id}
           onChange={(e) => {
-            const next = applications.find((a) => a.id === e.target.value);
-            setSelectedId(e.target.value);
+            const next = visibleApplications.find((a) => a.id === e.target.value);
+            if (!next) return;
+            setSelectedId(next.id);
             if (next) {
               setCityEdit(next.city);
               setChannelEdit(next.channelFocus);
@@ -106,7 +150,7 @@ export function DistributorApplicationStatusPage() {
           }}
           className={inputClassName}
         >
-          {applications.map((a) => (
+          {visibleApplications.map((a) => (
             <option key={a.id} value={a.id}>
               {a.reference} — {a.businessName} ({a.status})
             </option>
@@ -187,10 +231,14 @@ export function DistributorApplicationStatusPage() {
         {activeApp.status === 'Approved' && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B7E4C7] bg-[#ECFDF3] p-4">
             <p className="text-sm text-[#156839]">
-              Onboarding approved. Proceed to complete private KYC verification if pending.
+              Demo application approved. Provisioning and invitation, activation, KYC and commercial eligibility
+              remain separate and cannot be verified here. Approval alone does not grant account access.
             </p>
-            <Button size="sm" onClick={() => navigate('/distributor/kyc')}>
-              Complete KYC Verification
+            <Button size="sm" onClick={() => navigate('/distributor/auth?view=invite')}>
+              View invitation access
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => navigate('/distributor/kyc')}>
+              View demo KYC
             </Button>
           </div>
         )}
@@ -209,7 +257,29 @@ export function DistributorOverviewPage() {
     distributorTriageItems,
   } = useAppState();
   const { navigate } = useRouter();
+  const [trendRange, setTrendRange] = useState<DashboardRange>('30d');
   const cbTotals = summarizeCashbackByStatus(activeDistributorCashback);
+  const recentOrders = activeDistributorOrders
+    .slice()
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const orderTrend = buildOrderTrendPoints(
+    recentOrders,
+    trendRange,
+    'distributor_own_purchase'
+  ).map((point) => ({ ...point, secondaryValue: undefined }));
+  const referralStages = activeDistributorReferrals.reduce<Record<string, number>>((counts, referral) => {
+    counts[referral.onboardingStatus] = (counts[referral.onboardingStatus] ?? 0) + 1;
+    return counts;
+  }, {});
+  const referralStageData: TrendPoint[] = Object.entries(referralStages).map(([label, count]) => ({
+    label,
+    primaryValue: count,
+  }));
+  const recentReferrals = activeDistributorReferrals
+    .slice()
+    .sort((a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt))
+    .slice(0, 3);
+  const openActions = distributorTriageItems.reduce((total, item) => total + item.count, 0);
 
   return (
     <div className="space-y-6">
@@ -225,6 +295,33 @@ export function DistributorOverviewPage() {
         }
       />
 
+      <section className="relative overflow-hidden rounded-3xl bg-[#163823] p-5 text-white sm:p-7">
+        <div className="pointer-events-none absolute -right-12 -top-20 size-64 rounded-full border border-white/10" />
+        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(17rem,0.7fr)] lg:items-end">
+          <div className="max-w-2xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C7D5B8]">
+              Partner performance workspace
+            </p>
+            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
+              Grow with a clearer view of your network.
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#DDE5D5]">
+              Review attributed partner activity, own purchases, compliance tasks and draft cashback
+              records in one place.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/distributor/referrals')}>
+              Share sample referral
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/distributor/kyc')} className="border-white/40 text-white hover:bg-white/10">
+              Review readiness
+            </Button>
+          </div>
+        </div>
+      </section>
+
       {activeDistributor.status !== 'Active' && (
         <GovernanceBanner
           tone="warning"
@@ -239,15 +336,39 @@ export function DistributorOverviewPage() {
 
       <GovernanceBanner
         tone="warning"
-        title="Illustrative Cashback Disclaimer"
-        message="Figures below separate Estimated, Pending, Approved, and Reversed states strictly for prototype demonstration. Estimated amounts are not guaranteed or withdrawable. Commission rates, qualification triggers, and payout policies await Finance confirmation."
+        title="Sample partner activity · cashback is not payable"
+        message="This overview uses local development fixtures. Cashback states and amounts are illustrative only; they do not represent a real balance, approval, payout, qualification decision or entitlement."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Own Orders" value={activeDistributorOrders.length} hint="Partner purchases" />
-        <StatCard label="Scoped Referrals" value={activeDistributorReferrals.length} hint="Privacy-scoped" />
-        <StatCard label="Approved Cashback (Sample)" value={formatNgn(cbTotals.Approved)} hint="Pending payout policy TBC" />
-        <StatCard label="Estimated / Pending (Sample)" value={formatNgn(cbTotals.Estimated + cbTotals.Pending)} hint="Subject to verification" />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <DashboardMetric
+          label="Own purchases"
+          value={activeDistributorOrders.length}
+          context="Distributor-order fixtures"
+          icon={Package}
+          tone="forest"
+        />
+        <DashboardMetric
+          label="Attributed partners"
+          value={activeDistributorReferrals.length}
+          context="Privacy-scoped sample network"
+          icon={Network}
+          tone="stone"
+        />
+        <DashboardMetric
+          label="Action queue"
+          value={openActions}
+          context="Sample items needing review"
+          icon={BadgeCheck}
+          tone={openActions > 0 ? 'amber' : 'forest'}
+        />
+        <DashboardMetric
+          label="Illustrative cashback"
+          value={formatNgn(cbTotals.Approved + cbTotals.Pending + cbTotals.Estimated)}
+          context="Draft ledger states · not a payable balance"
+          icon={TrendingUp}
+          tone="amber"
+        />
       </div>
 
       <TriageQueuePanel
@@ -258,78 +379,162 @@ export function DistributorOverviewPage() {
         onNavigate={navigate}
       />
 
-      <SvgCashbackDistributionChart
-        totals={cbTotals}
-        title="Partner Cashback State Breakdown (Illustrative)"
-      />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-7">
+          <InteractiveBarChart
+            title="Own-purchase activity"
+            description="Sample distributor-order totals by fixture date. The selected window ends on the latest fixture; payment and qualification are not verified."
+            data={orderTrend}
+            primaryLabel="Recorded order value"
+            formatValue={formatNgn}
+            period={trendRange}
+            onPeriodChange={setTrendRange}
+            periodLabel="Distributor order period"
+            accent="moss"
+          />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-7 rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">
-              Recent Own Purchases
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/distributor/orders')}
-              className="text-xs font-semibold text-[#285B3B] hover:underline cursor-pointer"
-            >
-              All Distributor Orders →
-            </button>
-          </div>
-          {activeDistributorOrders.length === 0 ? (
-            <EmptyState
-              title="No distributor own purchases yet"
-              description="Orders placed under your partner account appear here."
-              actionLabel="Browse Shop"
-              onAction={() => navigate('/shop')}
+          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Purchase activity"
+              title="Recent own purchases"
+              description="Review order state and inspect the local sample record."
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/distributor/orders')}
+                  className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  All orders
+                </button>
+              }
             />
-          ) : (
-            activeDistributorOrders.slice(0, 4).map((o) => (
-              <div
-                key={o.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E5DC] p-4"
-              >
-                <div>
-                  <p className="font-mono text-sm font-semibold text-[#1D472D]">{o.reference}</p>
-                  <p className="text-xs text-[#5A6258]">{o.createdAt.slice(0, 10)}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <StatusBadge label={o.status} tone={toneForStatus(o.status)} />
-                  <span className="font-mono text-sm font-semibold tabular-nums">
-                    {formatNgn(o.totalNgn)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate(`/distributor/orders/${o.reference}`)}
-                  >
-                    View
-                  </Button>
-                </div>
+            {recentOrders.length === 0 ? (
+              <EmptyState
+                title="No distributor order fixtures"
+                description="Own purchases appear here when local sample data is available."
+                actionLabel="Browse shop"
+                onAction={() => navigate('/shop')}
+              />
+            ) : (
+              <div className="mt-4 divide-y divide-[#F0EFE8]">
+                {recentOrders.slice(0, 4).map((order) => (
+                  <article key={order.id} className="flex flex-col gap-3 py-4 first:pt-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-all font-mono text-sm font-semibold text-[#1D472D]">{order.reference}</p>
+                      <p className="mt-1 text-xs text-[#5A6258]">{order.createdAt.slice(0, 10)}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge label={order.status} tone={toneForStatus(order.status)} />
+                      <span className="font-mono text-sm font-semibold tabular-nums">
+                        {formatNgn(order.totalNgn)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate(`/distributor/orders/${order.reference}`)}
+                      >
+                        View
+                      </Button>
+                    </div>
+                  </article>
+                ))}
               </div>
-            ))
-          )}
-        </section>
+            )}
+          </section>
+        </div>
 
-        <section className="lg:col-span-5 rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-4 h-fit">
-          <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">
-            Compliance &amp; Account Readiness
-          </h2>
+        <div className="space-y-5 xl:col-span-5">
+          <InteractiveBarChart
+            title="Partner onboarding stages"
+            description="Counts by sample referral status. Application, approval, activation and eligibility remain separate."
+            data={referralStageData}
+            primaryLabel="Sample partners"
+            formatValue={(value) => String(value)}
+            accent="amber"
+          />
+
+          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Team activity"
+              title="Recent attributed partners"
+              description="Privacy-scoped sample onboarding milestones."
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/distributor/referrals')}
+                  className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  View network
+                </button>
+              }
+            />
+            {recentReferrals.length === 0 ? (
+              <p className="mt-4 rounded-xl bg-[#F7F7F3] p-4 text-xs leading-relaxed text-[#5A6258]">
+                No attributed partner fixtures are available.
+              </p>
+            ) : (
+              <ol className="mt-4 space-y-3">
+                {recentReferrals.map((referral) => (
+                  <li key={referral.id} className="relative pl-5">
+                    <span className="absolute left-0 top-1.5 size-2 rounded-full bg-[#71805D]" />
+                    <span className="absolute bottom-[-0.7rem] left-[3px] top-4 border-l border-dashed border-[#D7DDCE]" />
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/distributor/referrals/${referral.id}`)}
+                      className="flex w-full flex-wrap items-start justify-between gap-2 rounded-lg py-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-[#1D472D]">
+                          {referral.maskedContactName}
+                        </span>
+                        <span className="mt-1 block text-[11px] leading-relaxed text-[#697166]">
+                          Joined {referral.joinedAt} · Level {referral.level}
+                        </span>
+                      </span>
+                      <StatusBadge
+                        label={referral.onboardingStatus}
+                        tone={toneForStatus(referral.onboardingStatus)}
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <SvgCashbackDistributionChart
+            totals={cbTotals}
+            title="Illustrative cashback states"
+            subtitle="Local draft ledger breakdown · no payable or withdrawable balance."
+          />
+
+          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Account standing"
+              title="Compliance & readiness"
+              description="Local sample status only; authoritative eligibility is not connected."
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/distributor/kyc')}
+                  className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  Open KYC <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                </button>
+              }
+            />
           <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between rounded-xl bg-[#F5F1E5] p-3.5">
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-[#F5F1E5] p-3.5">
               <span>Account Status</span>
               <StatusBadge label={activeDistributor.status} tone={toneForStatus(activeDistributor.status)} />
             </div>
-            <div className="flex items-center justify-between rounded-xl bg-[#F5F1E5] p-3.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F1E5] p-3.5">
               <span>KYC Status</span>
               <StatusBadge label={activeDistributor.kycStatus} tone={toneForStatus(activeDistributor.kycStatus)} />
             </div>
           </div>
-          <Button variant="outline" className="w-full" onClick={() => navigate('/distributor/kyc')}>
-            Manage KYC Documents
-          </Button>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   );

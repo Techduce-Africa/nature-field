@@ -11,6 +11,8 @@ import {
 } from '../domain/permissions';
 import { DemoAuthAdapter } from './demoAuthService';
 import { LocalStorageMockAdapter } from './mockBusinessService';
+import { SEED_APPLICATIONS, SEED_PRODUCTS } from '../data/mockData';
+import { scopeDistributorApplications } from '../utils/commerce';
 import {
   BUSINESS_STATE_STORAGE_KEY,
   DEMO_SESSION_STORAGE_KEY,
@@ -54,6 +56,12 @@ test('storage persists v2 state, recovers from corruption/version mismatch, and 
   assert.equal('apiKey' in (sanitized.nested as Record<string, unknown>), false);
 
   savePersistedBusinessState(initial.state, store);
+  const legacyDemoState = createSeedBusinessState();
+  delete legacyDemoState.applications[2].distributorAccountId;
+  store.setItem(BUSINESS_STATE_STORAGE_KEY, JSON.stringify(legacyDemoState));
+  const restoredOwner = loadPersistedBusinessState(store);
+  assert.equal(restoredOwner.state.applications[2].distributorAccountId, 'dist-001');
+  assert.equal(restoredOwner.recoveredFromCorruption, false);
 
   // Corrupt JSON triggers automatic recovery
   store.setItem(BUSINESS_STATE_STORAGE_KEY, '{broken_json');
@@ -69,6 +77,28 @@ test('storage persists v2 state, recovers from corruption/version mismatch, and 
   const recoveredVersion = loadPersistedBusinessState(store);
   assert.equal(recoveredVersion.recoveredFromCorruption, true);
   assert.equal(recoveredVersion.state.version, 2);
+});
+
+test('stored demo state is reconciled to the current catalogue source', () => {
+  const store = createMemoryStorage();
+  const stale = createSeedBusinessState();
+  stale.products = [
+    {
+      ...stale.products[0],
+      slug: 'hair-revitalizing-shampoo',
+      name: 'Nature Field Hair Revitalizing Shampoo',
+      category: 'Hair Shampoo',
+    },
+  ];
+  stale.cart = [{ productId: 'nf-prod-01', variantId: 'v-01-250', quantity: 1 }];
+  savePersistedBusinessState(stale, store);
+
+  const reconciled = loadPersistedBusinessState(store);
+  assert.deepEqual(
+    reconciled.state.products.map((product) => product.slug),
+    SEED_PRODUCTS.map((product) => product.slug)
+  );
+  assert.equal(reconciled.state.cart.length, 0);
 });
 
 test('DemoAuthAdapter supports any non-empty demo login, rejects blanks, switches personas, and omits passwords', async () => {
@@ -97,6 +127,26 @@ test('DemoAuthAdapter supports any non-empty demo login, rejects blanks, switche
   assert.equal(loggedOut.role, 'public_visitor');
 });
 
+test('demo distributor identities resolve only their explicitly owned application fixtures', async () => {
+  const store = createMemoryStorage();
+  const auth = new DemoAuthAdapter(store, 0);
+  const expectedApplicationIdsByDistributor: Record<string, string[]> = {
+    'dist-001': ['app-003'],
+    'dist-002': [],
+    'dist-003': [],
+    'dist-004': [],
+  };
+
+  for (const [distributorId, expectedIds] of Object.entries(expectedApplicationIdsByDistributor)) {
+    const session = await auth.loginDistributor('sample@example.test', 'demo-password', distributorId);
+    assert.equal(session.activeDistributorId, distributorId);
+    assert.deepEqual(
+      scopeDistributorApplications(SEED_APPLICATIONS, session.activeDistributorId ?? '').map((application) => application.id),
+      expectedIds
+    );
+  }
+});
+
 test('permissions enforce duty separation between ops_staff, kyc_reviewer, finance_reviewer, and admin', () => {
   assert.equal(canManageOrders('ops_staff'), true);
   assert.equal(canReviewKyc('ops_staff'), false);
@@ -114,6 +164,39 @@ test('permissions enforce duty separation between ops_staff, kyc_reviewer, finan
   assert.equal(canReviewKyc('admin'), true);
   assert.equal(canApproveCashback('admin'), true);
   assert.equal(canManageUsersRoles('admin'), true);
+});
+
+test('demo correction service rejects another distributor application by direct ID', async () => {
+  const store = createMemoryStorage();
+  const svc = new LocalStorageMockAdapter(store, 0);
+  const seed = createSeedBusinessState();
+  const foreignCorrectionRequested = {
+    ...seed.applications[0],
+    distributorAccountId: 'dist-002',
+    status: 'Correction Requested' as const,
+  };
+  const state = {
+    ...seed,
+    applications: [foreignCorrectionRequested, ...seed.applications.slice(1)],
+  };
+  const payload = { city: 'New City', channelFocus: 'Retail channel', note: 'Updated details' };
+
+  await assert.rejects(
+    () => svc.resubmitApplicationCorrection(state, foreignCorrectionRequested.id, 'dist-001', payload, 'Chidinma'),
+    /Application not found/
+  );
+  assert.equal(state.applications[0].city, foreignCorrectionRequested.city);
+  assert.equal(state.applications[0].status, 'Correction Requested');
+
+  const corrected = await svc.resubmitApplicationCorrection(
+    state,
+    foreignCorrectionRequested.id,
+    'dist-002',
+    payload,
+    'Amaka'
+  );
+  assert.equal(corrected.applications[0].city, 'New City');
+  assert.equal(corrected.applications[0].status, 'Pending Review');
 });
 
 test('LocalStorageMockAdapter handles checkout outcomes, refund cashback auto-reversal, validation, and simulated write errors', async () => {

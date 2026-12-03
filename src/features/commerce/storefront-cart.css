@@ -1,0 +1,67 @@
+:root:has(.storefront-layout) {
+  --storefront-header-height: calc(4rem + 1px);
+  --storefront-nav-height: 3.5rem;
+  --storefront-dock-bottom: calc(var(--storefront-nav-height) + max(.75rem, env(safe-area-inset-bottom)));
+  --storefront-cart-height: 2.75rem;
+  --storefront-cart-clearance: calc(var(--storefront-cart-height) + .75rem);
+}
+
+.storefront-layout ~ .nf-toast-host {
+  bottom: var(--storefront-dock-bottom);
+  right: max(.75rem, env(safe-area-inset-right));
+  width: min(24rem, calc(100% - 1.5rem));
+  padding-inline: 0;
+  max-height: calc(100dvh - var(--storefront-dock-bottom) - 5rem);
+  overflow-y: auto;
+}
+
+.storefront-layout:has(.floating-cart-trigger) ~ .nf-toast-host {
+  bottom: calc(var(--storefront-dock-bottom) + var(--storefront-cart-clearance));
+  max-height: calc(100dvh - var(--storefront-dock-bottom) - var(--storefront-cart-clearance) - 5rem);
+}
+
+.storefront-layout:has(.floating-cart-trigger) > footer {
+  padding-bottom: var(--storefront-cart-clearance);
+}
+
+:root:has(.floating-cart-trigger) {
+  scroll-padding-bottom: calc(var(--storefront-dock-bottom) + var(--storefront-cart-clearance));
+}
+
+.floating-cart-trigger {
+  right: max(.75rem, env(safe-area-inset-right));
+  bottom: var(--storefront-dock-bottom);
+}
+
+:root:has(.mini-cart-dialog[open]) {
+  overflow: hidden;
+}
+
+.mini-cart-dialog {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 88dvh;
+  overflow: hidden;
+  border-radius: 1.25rem 1.25rem 0 0;
+}
+
+@media (min-width: 768px) {
+  :root:has(.storefront-layout) {
+    --storefront-nav-height: 0rem;
+    --storefront-dock-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+
+  .floating-cart-trigger, .storefront-layout ~ .nf-toast-host {
+    right: max(1.25rem, env(safe-area-inset-right));
+  }
+
+  .mini-cart-dialog {
+    inset: auto max(1.25rem, env(safe-area-inset-right)) var(--storefront-dock-bottom) auto;
+    width: 24rem;
+    max-height: min(40rem, calc(100dvh - 2.5rem));
+    border-radius: 1.25rem;
+  }
+}

@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpRight,
   ArrowLeft,
   CheckCircle2,
+  Clock3,
+  CreditCard,
   MapPin,
-  MessageSquare,
   PackageCheck,
   Plus,
   RotateCcw,
   ShoppingBag,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
@@ -19,11 +22,17 @@ import {
   FormField,
   Modal,
   PageHeader,
-  StatCard,
   StatusBadge,
   inputClassName,
   toneForStatus,
 } from '../../components/ui';
+import {
+  buildOrderTrendPoints,
+  DashboardMetric,
+  DashboardRange,
+  DashboardSectionHeading,
+  InteractiveBarChart,
+} from '../../components/DashboardAnalytics';
 import { CustomerAddress } from '../../types';
 import { formatNgn } from '../../utils/commerce';
 import { isValidEmail, isValidPhone } from '../../utils/validation';
@@ -45,14 +54,38 @@ export function CustomerAuthPage() {
 
 // SC-023 Account Overview
 export function CustomerOverviewPage() {
-  const { profile, orders, addresses, tickets, reorderItemsToCart } = useAppState();
+  const { profile, orders, addresses, tickets, products, reorderItemsToCart } = useAppState();
   const { navigate } = useRouter();
-  const myOrders = orders.filter((o) => o.channel === 'retail_customer');
+  const [trendRange, setTrendRange] = useState<DashboardRange>('30d');
+  const myOrders = orders
+    .filter((o) => o.channel === 'retail_customer')
+    .slice()
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const myTickets = tickets.filter((t) => t.requesterRole === 'customer');
   const defaultAddr = addresses.find((a) => a.isDefault) ?? addresses[0];
   const latestOrder = myOrders[0];
   const steps = ['Pending Verification', 'Processing', 'Dispatched', 'Delivered'];
   const latestStep = latestOrder ? Math.max(0, steps.indexOf(latestOrder.status)) : 0;
+  const orderValue = myOrders.reduce((total, order) => total + order.totalNgn, 0);
+  const openOrders = myOrders.filter(
+    (order) => !['Delivered', 'Cancelled', 'Refunded'].includes(order.status)
+  ).length;
+  const orderedProductIds = new Set(myOrders.flatMap((order) => order.items.map((item) => item.productId)));
+  const orderedCategories = new Set(
+    products.filter((product) => orderedProductIds.has(product.id)).map((product) => product.category)
+  );
+  const recommendations = products
+    .filter(
+      (product) =>
+        product.published &&
+        !orderedProductIds.has(product.id) &&
+        (orderedCategories.has(product.category) || product.featured)
+    )
+    .slice(0, 3);
+  const trend = buildOrderTrendPoints(myOrders, trendRange, 'retail_customer').map((point) => ({
+    ...point,
+    secondaryValue: undefined,
+  }));
 
   return (
     <div className="space-y-6">
@@ -64,24 +97,75 @@ export function CustomerOverviewPage() {
         actions={<Button onClick={() => navigate('/shop')}>Shop Products</Button>}
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="My Orders" value={myOrders.length} hint="Owned retail history" />
-        <StatCard label="Saved Addresses" value={addresses.length} hint={defaultAddr?.state ?? 'None'} mono={false} />
-        <StatCard
-          label="Support Enquiries"
-          value={myTickets.length}
-          hint={profile.email}
+      <section className="relative overflow-hidden rounded-3xl bg-[#1D472D] p-5 text-white sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -right-2 -top-12 size-48 rounded-full border border-white/10" />
+        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(15rem,0.65fr)] lg:items-end">
+          <div className="max-w-2xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D4DFC8]">
+              Personal shopping pulse
+            </p>
+            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
+              A clearer view of your Nature Field routine.
+            </h2>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#E1E9DD]">
+              Review sample order activity, keep delivery details close, and pick up where you left
+              off.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/account/orders')}>
+              <span>View my orders</span>
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/account/addresses')} className="border-white/40 text-white hover:bg-white/10">
+              Manage delivery
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <DashboardMetric
+          label="Sample orders"
+          value={myOrders.length}
+          context="Retail fixture records in this workspace"
+          icon={ShoppingBag}
+          tone="forest"
+        />
+        <DashboardMetric
+          label="Recorded basket value"
+          value={formatNgn(orderValue)}
+          context="Illustrative totals; payment is not confirmed"
+          icon={CreditCard}
+          tone="amber"
+        />
+        <DashboardMetric
+          label="In progress"
+          value={openOrders}
+          context="Sample fulfilment states to review"
+          icon={Clock3}
+          tone={openOrders ? 'amber' : 'forest'}
+        />
+        <DashboardMetric
+          label="Saved addresses"
+          value={addresses.length}
+          context={defaultAddr ? `Default · ${defaultAddr.state}` : 'Add a delivery destination'}
+          icon={MapPin}
+          tone="stone"
         />
       </div>
 
       {latestOrder && (
-        <section className="rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section className="rounded-2xl border border-[#D9E1D2] bg-[#F0F4EC] p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <PackageCheck className="w-5 h-5 text-[#285B3B]" />
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-[#285B3B]">
+                <PackageCheck aria-hidden="true" className="size-5" />
+              </span>
               <div>
                 <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">
-                  Latest Order Delivery Tracker — {latestOrder.reference}
+                  Latest sample order · {latestOrder.reference}
                 </h2>
                 <p className="text-xs text-[#5A6258]">
                   {latestOrder.deliveryMethod} · Placed {latestOrder.createdAt.slice(0, 10)}
@@ -95,7 +179,7 @@ export function CustomerOverviewPage() {
           </div>
 
           {latestOrder.status !== 'Cancelled' && latestOrder.status !== 'Refunded' && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {steps.map((st, idx) => (
                 <div
                   key={st}
@@ -111,7 +195,7 @@ export function CustomerOverviewPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="mt-5 flex flex-wrap gap-2.5">
             <Button
               size="sm"
               onClick={() => {
@@ -133,72 +217,90 @@ export function CustomerOverviewPage() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-7 rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">Recent Orders</h2>
-            <button
-              type="button"
-              onClick={() => navigate('/account/orders')}
-              className="text-xs font-semibold text-[#285B3B] hover:underline cursor-pointer"
-            >
-              View All Orders →
-            </button>
-          </div>
-          {myOrders.slice(0, 3).map((ord) => (
-            <div
-              key={ord.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E5DC] p-4"
-            >
-              <div>
-                <p className="font-mono text-sm font-semibold text-[#1D472D]">{ord.reference}</p>
-                <p className="text-xs text-[#5A6258]">
-                  {ord.createdAt.slice(0, 10)} · {ord.items.length} line item(s)
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <StatusBadge label={ord.status} tone={toneForStatus(ord.status)} />
-                <span className="font-mono text-sm font-semibold tabular-nums">
-                  {formatNgn(ord.totalNgn)}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    reorderItemsToCart(ord.items);
-                    navigate('/cart');
-                  }}
-                >
-                  Reorder
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => navigate(`/account/orders/${ord.reference}`)}
-                >
-                  Details
-                </Button>
-              </div>
-            </div>
-          ))}
-        </section>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-7">
+          <InteractiveBarChart
+            title="Order activity over time"
+            description="Sample retail order totals by fixture date. The selected window ends on the latest fixture; values are not verified spend or payment."
+            data={trend}
+            primaryLabel="Recorded order value"
+            formatValue={formatNgn}
+            period={trendRange}
+            onPeriodChange={setTrendRange}
+            periodLabel="Order activity period"
+            accent="forest"
+          />
 
-        <div className="lg:col-span-5 space-y-6">
+          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Shopping history"
+              title="Recent orders"
+              description="Review item details and the sample fulfilment state."
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/account/orders')}
+                  className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  View all orders
+                </button>
+              }
+            />
+            {myOrders.length === 0 ? (
+              <EmptyState
+                icon={<ShoppingBag className="size-5" />}
+                title="Your order activity will appear here"
+                description="There are no order fixtures in this development workspace."
+                actionLabel="Browse the shop"
+                onAction={() => navigate('/shop')}
+              />
+            ) : (
+              <div className="mt-4 divide-y divide-[#F0EFE8]">
+                {myOrders.slice(0, 3).map((ord) => (
+                  <article key={ord.id} className="flex flex-col gap-3 py-4 first:pt-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-all font-mono text-sm font-semibold text-[#1D472D]">{ord.reference}</p>
+                      <p className="mt-1 text-xs text-[#5A6258]">
+                        {ord.createdAt.slice(0, 10)} · {ord.items.length} line item(s)
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge label={ord.status} tone={toneForStatus(ord.status)} />
+                      <span className="font-mono text-sm font-semibold tabular-nums text-[#1D472D]">
+                        {formatNgn(ord.totalNgn)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate(`/account/orders/${ord.reference}`)}
+                      >
+                        Details
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="space-y-5 xl:col-span-5">
           <section className="rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">
-                Default Delivery Address
-              </h2>
-              <button
-                type="button"
-                onClick={() => navigate('/account/addresses')}
-                className="text-xs font-semibold text-[#285B3B] hover:underline cursor-pointer"
-              >
-                Manage →
-              </button>
-            </div>
+            <DashboardSectionHeading
+              eyebrow="Ready for delivery"
+              title="Default address"
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/account/addresses')}
+                  className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  Manage
+                </button>
+              }
+            />
             {defaultAddr ? (
-              <div className="rounded-xl border border-[#E4E5DC] bg-[#F5F1E5] p-4 text-sm space-y-1">
+              <div className="rounded-xl border border-[#E4E5DC] bg-[#F5F1E5] p-4 text-sm space-y-1.5">
                 <p className="font-semibold text-[#1D472D]">{defaultAddr.label}</p>
                 <p>{defaultAddr.recipientName}</p>
                 <p className="text-xs text-[#5A6258]">
@@ -207,28 +309,36 @@ export function CustomerOverviewPage() {
                 <p className="text-xs font-mono text-[#5A6258]">{defaultAddr.phone}</p>
               </div>
             ) : (
-              <p className="text-sm text-[#5A6258]">No saved address yet.</p>
+              <EmptyState
+                icon={<MapPin className="size-5" />}
+                title="No saved address yet"
+                description="Add a delivery destination to keep it ready for checkout."
+                actionLabel="Add address"
+                onAction={() => navigate('/account/addresses')}
+              />
             )}
           </section>
 
-          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-editorial text-lg font-semibold text-[#1D472D] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#285B3B]" />
-                <span>Support Enquiries</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => navigate('/contact')}
-                className="text-xs font-semibold text-[#285B3B] hover:underline cursor-pointer"
-              >
-                New Enquiry →
-              </button>
-            </div>
+          <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Help & account activity"
+              title="Support enquiries"
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/contact')}
+                  className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                >
+                  New enquiry
+                </button>
+              }
+            />
             {myTickets.length === 0 ? (
-              <p className="text-xs text-[#5A6258]">No recent customer support tickets.</p>
+              <p className="mt-4 rounded-xl bg-[#F7F7F3] p-4 text-xs leading-relaxed text-[#5A6258]">
+                No customer support fixture is linked to {profile.email}.
+              </p>
             ) : (
-              <div className="space-y-2">
+              <div className="mt-4 space-y-2">
                 {myTickets.slice(0, 3).map((t) => (
                   <div
                     key={t.id}
@@ -242,6 +352,53 @@ export function CustomerOverviewPage() {
                     </div>
                     <StatusBadge label={t.status} tone="warning" />
                   </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-[#D9E1D2] bg-[#EEF3EA] p-5 sm:p-6">
+            <DashboardSectionHeading
+              eyebrow="Based on sample order categories"
+              title="Ideas for your routine"
+              description="Explore related catalogue items. Product suggestions use local sample history."
+              action={
+                <Sparkles aria-hidden="true" className="size-4 shrink-0 text-[#55724A]" />
+              }
+            />
+            {recommendations.length === 0 ? (
+              <p className="mt-4 rounded-xl bg-white/70 p-4 text-xs leading-relaxed text-[#5A6258]">
+                No related product fixtures are available. Browse the catalogue to explore the current
+                range.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {recommendations.map((product) => (
+                  <article
+                    key={product.id}
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-white/80 bg-white/80 p-3"
+                  >
+                    <img
+                      src={product.image}
+                      alt=""
+                      className="size-14 shrink-0 rounded-lg bg-[#F5F1E5] object-contain p-1"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-xs font-semibold leading-relaxed text-[#1D472D]">
+                        {product.name}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[#697166]">
+                        Sample price · {formatNgn(product.variants[0]?.illustrativePriceNgn ?? 0)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/product/${product.slug}`)}
+                      className="min-h-9 shrink-0 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+                    >
+                      Explore
+                    </button>
+                  </article>
                 ))}
               </div>
             )}

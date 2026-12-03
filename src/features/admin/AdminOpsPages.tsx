@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Search, ShieldCheck } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ClipboardCheck,
+  CreditCard,
+  Coins,
+  Eye,
+  EyeOff,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
 import { FoundationPanel } from './FoundationPanel';
@@ -24,6 +33,14 @@ import {
   inputClassName,
   toneForStatus,
 } from '../../components/ui';
+import {
+  buildOrderTrendPoints,
+  DashboardMetric,
+  DashboardRange,
+  DashboardSectionHeading,
+  InteractiveBarChart,
+  TrendPoint,
+} from '../../components/DashboardAnalytics';
 import {
   ApplicationStatus,
   DistributorAccount,
@@ -59,12 +76,23 @@ export function AdminDashboardPage() {
     applications,
     kycRecords,
     cashbackLedger,
+    distinctCustomers,
+    distributors,
     products,
     adminTriageItems,
-    orderChannelTrend,
     auditLogs,
   } = useAppState();
   const { navigate } = useRouter();
+  const [trendRange, setTrendRange] = useState<DashboardRange>('30d');
+  const orderTrend = buildOrderTrendPoints(orders, trendRange, 'retail_customer');
+  const statusCounts = orders.reduce<Record<string, number>>((counts, order) => {
+    counts[order.status] = (counts[order.status] ?? 0) + 1;
+    return counts;
+  }, {});
+  const orderStatusData: TrendPoint[] = Object.entries(statusCounts).map(([label, count]) => ({
+    label,
+    primaryValue: count,
+  }));
 
   const pendingOrders = orders.filter(
     (o) => o.status === 'Pending Verification' || o.paymentStatus === 'Pending'
@@ -79,6 +107,7 @@ export function AdminDashboardPage() {
     (c) => c.status === 'Pending' || c.status === 'Estimated'
   ).length;
   const cbTotals = summarizeCashbackByStatus(cashbackLedger);
+  const illustrativeLedgerValue = cbTotals.Approved + cbTotals.Pending + cbTotals.Estimated;
 
   return (
     <div className="space-y-6">
@@ -89,26 +118,68 @@ export function AdminDashboardPage() {
         subtitle="Exception-first triage across retail/partner orders, distributor onboarding, restricted KYC, and cashback governance."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Orders Pending Check"
+      <section className="relative overflow-hidden rounded-3xl bg-[#202720] p-5 text-white sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border border-white/10" />
+        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(17rem,0.65fr)] lg:items-end">
+          <div className="max-w-2xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D3C697]">
+              Operations outlook · sample records
+            </p>
+            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
+              Keep the work moving, one exception at a time.
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#D5DBD1]">
+              Prioritise verification, onboarding and finance review. Figures below describe
+              development fixtures, not company-wide live performance.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/admin/orders')}>
+              Open order queue
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/admin/reports')} className="border-white/40 text-white hover:bg-white/10">
+              View reports
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        <DashboardMetric
+          label="Orders pending check"
           value={pendingOrders}
-          hint={`${orders.length} total orders`}
+          context={`${orders.length} total order fixtures`}
+          icon={CreditCard}
+          tone={pendingOrders ? 'amber' : 'forest'}
         />
-        <StatCard
-          label="Applications Open"
+        <DashboardMetric
+          label="Applications open"
           value={openApps}
-          hint="Onboarding review queue"
+          context="Local onboarding review records"
+          icon={ClipboardCheck}
+          tone={openApps ? 'amber' : 'forest'}
         />
-        <StatCard
-          label="KYC Cases Queued"
+        <DashboardMetric
+          label="KYC cases queued"
           value={pendingKyc}
-          hint="Restricted compliance docs"
+          context={`${pendingCashback} draft cashback entries also need review`}
+          icon={ShieldCheck}
+          tone={pendingKyc ? 'clay' : 'forest'}
         />
-        <StatCard
-          label="Cashback Reviews"
+        <DashboardMetric
+          label="Cashback reviews"
           value={pendingCashback}
-          hint={`${products.filter((p) => p.published).length} published SKUs`}
+          context="Estimated and pending sample ledger entries"
+          icon={Coins}
+          tone={pendingCashback ? 'amber' : 'forest'}
+        />
+        <DashboardMetric
+          label="Draft cashback value"
+          value={formatNgn(illustrativeLedgerValue)}
+          context="Illustrative ledger states · not a payable liability"
+          icon={CreditCard}
+          tone="stone"
         />
       </div>
 
@@ -120,53 +191,115 @@ export function AdminDashboardPage() {
         onNavigate={navigate}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <SvgOrderChannelTrendChart
-          title="Order Volume Trend by Channel (Illustrative)"
-          subtitle="Comparing Retail Storefront vs Distributor Own Purchases across recent dates."
-          data={orderChannelTrend}
-        />
-        <SvgCashbackDistributionChart totals={cbTotals} />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="xl:col-span-7">
+          <InteractiveBarChart
+            title="Recorded order activity by channel"
+            description="Sample order totals by fixture date. The selected window ends on the latest fixture; amounts are not verified revenue or payment."
+            data={orderTrend}
+            primaryLabel="Retail sample orders"
+            secondaryLabel="Distributor sample orders"
+            formatValue={formatNgn}
+            period={trendRange}
+            onPeriodChange={setTrendRange}
+            periodLabel="Order activity period"
+            accent="forest"
+          />
+        </div>
+        <div className="space-y-5 xl:col-span-5">
+          <InteractiveBarChart
+            title="Order fulfilment mix"
+            description="Current count of local order fixtures by fulfilment state."
+            data={orderStatusData}
+            primaryLabel="Sample orders"
+            formatValue={(value) => String(value)}
+            accent="amber"
+          />
+          <SvgCashbackDistributionChart
+            totals={cbTotals}
+            title="Draft cashback ledger states"
+            subtitle="Illustrative development records · no payable or withdrawable balance."
+          />
+        </div>
       </div>
 
-      <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">
-              Recent Audit Activity
-            </h2>
-            <p className="text-xs text-[#5A6258]">
-              Latest traced administrative and commerce mutations (read-only preview).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/admin/audit')}
-            className="text-xs font-semibold text-[#285B3B] hover:underline cursor-pointer inline-flex items-center gap-1"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Open System Audit Log →</span>
-          </button>
-        </div>
-        <div className="divide-y divide-[#F0EFE8]">
-          {auditLogs.slice(0, 5).map((entry) => (
-            <div
-              key={entry.id}
-              className="py-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs"
+      <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
+        <DashboardSectionHeading
+          eyebrow="Management reporting"
+          title="Business performance & catalogue"
+          description="Review sample records or open their respective operational workspaces."
+          action={
+            <button
+              type="button"
+              onClick={() => navigate('/admin/products')}
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
             >
-              <div>
-                <p className="font-semibold text-[#1D472D]">{entry.action}</p>
-                <p className="font-mono text-[11px] text-[#5A6258]">
-                  {entry.timestamp} · {entry.actor} · {entry.target}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <StatusBadge label={entry.category} tone="neutral" />
-                <StatusBadge label={entry.outcome} tone={toneForStatus(entry.outcome)} />
-              </div>
-            </div>
+              Catalogue <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </button>
+          }
+        />
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {[
+            { label: 'Order records', value: orders.length, route: '/admin/orders' },
+            { label: 'Customer records', value: distinctCustomers.length, route: '/admin/customers' },
+            { label: 'Distributor accounts', value: distributors.length, route: '/admin/distributors' },
+            { label: 'Distributor applications', value: applications.length, route: '/admin/applications' },
+            { label: 'Published catalogue fixtures', value: products.filter((p) => p.published).length, route: '/admin/products' },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => navigate(item.route)}
+              className="flex min-h-20 items-center justify-between gap-3 rounded-xl border border-[#E4E5DC] bg-[#FAFAF7] p-4 text-left hover:border-[#B7C7B1] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+            >
+              <span className="text-xs leading-relaxed text-[#5A6258]">{item.label}</span>
+              <span className="font-mono text-lg font-semibold tabular-nums text-[#1D472D]">{item.value}</span>
+            </button>
           ))}
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 space-y-3 sm:p-6">
+        <DashboardSectionHeading
+          eyebrow="Governance trail"
+          title="Recent audit activity"
+          description="Read-only preview of local administrative and commerce mutations."
+          action={
+            <button
+              type="button"
+              onClick={() => navigate('/admin/audit')}
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#285B3B] hover:bg-[#F5F1E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+            >
+              <ShieldCheck aria-hidden="true" className="size-3.5" />
+              System audit
+            </button>
+          }
+        />
+        {auditLogs.length === 0 ? (
+          <p className="rounded-xl bg-[#F7F7F3] p-4 text-sm text-[#5A6258]">
+            No local audit fixtures are available.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F0EFE8]">
+            {auditLogs.slice(0, 5).map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-col gap-2 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#1D472D]">{entry.action}</p>
+                  <p className="mt-0.5 break-words font-mono text-[11px] text-[#5A6258]">
+                    {entry.timestamp} · {entry.actor} · {entry.target}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge label={entry.category} tone="neutral" />
+                  <StatusBadge label={entry.outcome} tone={toneForStatus(entry.outcome)} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

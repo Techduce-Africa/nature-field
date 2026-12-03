@@ -1,334 +1,374 @@
-import { ArrowRight, CheckCircle2, Leaf, ShieldCheck, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
-import { ProductCard } from '../../components/ProductCard';
-import { Button } from '../../components/ui';
+import { formatNgn, getDefaultVariant, getStartingPriceNgn, isProductAvailable } from '../../utils/commerce';
+import './home.css';
+
+const CATEGORIES = [
+  { name: 'Organic', route: 'Organic', image: '/assets/catalog/miracle-oil.jpg', description: 'Botanical care for hair and scalp.' },
+  { name: 'Hair Shampoo', route: 'Hair Shampoo', image: '/assets/catalog/shampoo.jpg', description: 'A thoughtful start to washday.' },
+  { name: 'Hair Conditioner', route: 'Hair Conditioner', image: '/assets/catalog/mentholated-conditioner.jpg', description: 'Care for softness and manageability.' },
+  { name: 'Hair Cream', route: 'Hair Cream', image: '/assets/catalog/herbal-cream.jpg', description: 'Everyday care for hair and scalp.' },
+  { name: 'Styling Gel', route: 'Styling & Care', image: '/assets/catalog/styling-gel.jpg', description: 'A finishing touch for your style.' },
+];
+
+const HERO_IMAGES = [
+  { src: '/assets/revamp/nf-source-1.jpg', description: 'Woman with natural afro hair' },
+  { src: '/assets/revamp/campaign-locs.jpg', description: 'Woman with locs' },
+  { src: '/assets/revamp/natural-curls-botanical.jpg', description: 'Woman with natural curls beside greenery' },
+];
+
+const FAQS = [
+  {
+    question: 'Are Nature Field products suitable for relaxed hair?',
+    answer: 'Several products are suitable for natural, treated or relaxed hair. Check the suitable-for and variant information on each product page.',
+  },
+  {
+    question: 'Do you ship outside Lagos?',
+    answer: 'Delivery coverage and timing are confirmed at checkout. Shipping availability for other states is subject to the approved delivery service.',
+  },
+  {
+    question: 'What ingredients do Nature Field products use?',
+    answer: 'Nature Field uses botanical ingredients selected for each formula. The complete approved ingredient list for every product will be shown once client confirmation is complete.',
+  },
+  {
+    question: 'How long should I use a product before judging results?',
+    answer: 'Use time varies by product and hair condition. Follow the label and usage guidance for the selected product. Individual experience varies.',
+  },
+];
 
 export function HomePage() {
   const { navigate } = useRouter();
-  const { products, articles, addToCart } = useAppState();
+  const { products, addToCart } = useAppState();
+  const [openFaq, setOpenFaq] = useState(0);
+  const [leadEmail, setLeadEmail] = useState('');
+  const [leadSubmitted, setLeadSubmitted] = useState(false);
+  const [activeProduct, setActiveProduct] = useState(0);
+  const [heroImage, setHeroImage] = useState(0);
+  const [loadedImages, setLoadedImages] = useState<number[]>([]);
+  const [failedImages, setFailedImages] = useState<number[]>([]);
+  const productRail = useRef<HTMLDivElement>(null);
 
-  const publishedProducts = products.filter((p) => p.published);
-  const featuredProducts = publishedProducts.filter((p) => p.featured).slice(0, 4);
+  const publishedProducts = products.filter((product) => product.published);
+  const selectedProducts = publishedProducts.filter((product) => product.featured);
+  const featuredProducts = (selectedProducts.length ? selectedProducts : publishedProducts).slice(0, 4);
 
-  const categoryTiles = [
-    {
-      name: 'Hair Shampoo',
-      description: 'Gentle herbal cleansing formulas prepared for natural hair and protective styles.',
-      image: '/assets/media/washday-routine.jpg',
-      to: `/shop/category/${encodeURIComponent('Hair Shampoo')}`,
-    },
-    {
-      name: 'Hair Conditioner',
-      description: 'Leave-in sprays, slip conditioners, and intensive weekly treatment masks.',
-      image: '/assets/media/raw-shea-bowl.jpg',
-      to: `/shop/category/${encodeURIComponent('Hair Conditioner')}`,
-    },
-    {
-      name: 'Hair Cream & Oils',
-      description: 'Daily nourishing creams, pomades, and botanical sealing oils.',
-      image: '/assets/media/botanical-hibiscus-coconut.jpg',
-      to: `/shop/category/${encodeURIComponent('Hair Cream')}`,
-    },
-  ];
+  useEffect(() => {
+    if (failedImages.includes(heroImage) && loadedImages.length) setHeroImage(loadedImages[0]);
+  }, [failedImages, heroImage, loadedImages]);
+
+  useEffect(() => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('.nf-home [data-home-reveal]'));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      nodes.forEach((node) => node.classList.add('is-visible'));
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1 });
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
+
+  const updateActiveProduct = () => {
+    const rail = productRail.current;
+    if (!rail) return;
+    const slides = Array.from(rail.querySelectorAll<HTMLElement>('[data-product-slide]'));
+    const railLeft = rail.getBoundingClientRect().left;
+    let closest = 0;
+    slides.forEach((slide, index) => {
+      if (Math.abs(slide.getBoundingClientRect().left - railLeft) <
+          Math.abs(slides[closest].getBoundingClientRect().left - railLeft)) closest = index;
+    });
+    if (slides.length) setActiveProduct(closest);
+  };
+
+  const goToProduct = (index: number) => {
+    const rail = productRail.current;
+    const slide = rail?.querySelectorAll<HTMLElement>('[data-product-slide]')[index];
+    if (!rail || !slide) return;
+    rail.scrollTo({
+      left: rail.scrollLeft + slide.getBoundingClientRect().left - rail.getBoundingClientRect().left,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+    setActiveProduct(index);
+  };
 
   return (
-    <div>
-      {/* Editorial Hero — Chinaza Figma Option A Direction */}
-      <section className="bg-[#F5F1E5] border-b border-[#E4E5DC]">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:py-16">
-          <div className="lg:col-span-6 space-y-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6F734B]">
-              New Nature Beauty Cosmetics Ltd · Proposed UI
-            </p>
-            <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold text-[#1D472D] leading-[1.08]">
-              Make your hair <em className="italic font-normal text-[#285B3B]">blossom</em>.
-            </h1>
-            <p className="max-w-xl text-base leading-relaxed text-[#3F463D]">
-              Botanical haircare essentials crafted for natural curls, coils, braids, and protective
-              styles. Explore our care collection or apply to partner as a regional distributor.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button size="lg" onClick={() => navigate('/shop')}>
-                <span>Shop Products</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button size="lg" variant="outline" onClick={() => navigate('/distributors')}>
-                Explore Distributor Programme
-              </Button>
-            </div>
-            <p className="text-xs text-[#5A6258]">
-              Note: Product imagery, sample prices (₦), and ingredient summaries shown in this prototype
-              await final client verification.
-            </p>
-          </div>
-
-          <div className="lg:col-span-6">
-            <div className="relative overflow-hidden rounded-3xl border border-[#DCE0CE] bg-white shadow-sm">
+    <div className="nf-home">
+      <section className="home-hero" aria-labelledby="home-hero-heading">
+        <div className="home-hero-image">
+          {HERO_IMAGES.map((image, index) => (
+            <div key={image.src} className={`home-hero-frame${index === heroImage ? ' is-active' : ''}`} aria-hidden="true">
               <img
-                src="/assets/media/hero-portrait.jpg"
-                alt="Nigerian woman with healthy natural curls representing Nature Field editorial direction"
-                className="aspect-[4/3] w-full object-cover object-top"
+                src={image.src}
+                alt=""
+                data-hero-image={image.description}
+                className={index === heroImage ? 'is-active' : ''}
+                fetchPriority={index === 0 ? 'high' : 'low'}
+                onLoad={() => setLoadedImages((current) => current.includes(index) ? current : [...current, index])}
+                onError={() => setFailedImages((current) => current.includes(index) ? current : [...current, index])}
               />
-              <div className="border-t border-[#E4E5DC] bg-[#FFFEFA] px-5 py-3.5 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#1D472D]">
-                    Nature Field Care Range (Illustrative Concept)
-                  </p>
-                  <p className="text-[11px] text-[#5A6258]">
-                    Shampoos · Conditioners · Creams · Botanical Oils
-                  </p>
-                </div>
+            </div>
+          ))}
+          {loadedImages.length > 1 && (
+            <div className="home-hero-controls" role="group" aria-label="Hero image controls">
+              {HERO_IMAGES.map((image, index) => (
                 <button
+                  key={image.src}
                   type="button"
-                  onClick={() => navigate('/shop')}
-                  className="text-xs font-semibold text-[#285B3B] hover:underline whitespace-nowrap cursor-pointer"
+                  className="home-hero-dot"
+                  aria-label={`Show image ${index + 1} of ${HERO_IMAGES.length}: ${image.description}`}
+                  aria-current={index === heroImage}
+                  disabled={!loadedImages.includes(index)}
+                  onClick={() => setHeroImage(index)}
                 >
-                  Browse Range →
+                  <span aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="home-hero-copy">
+          <div className="home-hero-inner">
+            <div>
+              <p className="home-eyebrow">Botanical care / African hair</p>
+              <h1 id="home-hero-heading" className="home-display">Make Your Hair<br /><em>Blossom.</em></h1>
+            </div>
+            <div className="home-hero-introduction">
+              <p className="home-hero-description">
+                Nourishing haircare for natural, relaxed and treated hair, created for the textures and routines of Nigerian life.
+              </p>
+              <div className="home-actions">
+                <button type="button" className="home-button home-button-light" onClick={() => navigate('/shop')}>
+                  Shop Now <ArrowRight size={17} aria-hidden="true" />
+                </button>
+                <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/distributors')}>
+                  Explore the programme <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </div>
             </div>
           </div>
         </div>
+        <a className="home-hero-scroll" href="#home-collection">
+          Explore the collection <ChevronDown size={16} aria-hidden="true" />
+        </a>
       </section>
 
-      {/* Shop by Category */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between mb-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#6F734B]">
-              Collections
-            </p>
-            <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D472D]">
-              Shop by Category
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/shop')}
-            className="text-sm font-medium text-[#285B3B] hover:underline text-left cursor-pointer"
-          >
-            View complete catalogue →
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {categoryTiles.map((cat) => (
-            <button
-              key={cat.name}
-              type="button"
-              onClick={() => navigate(cat.to)}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#E4E5DC] bg-white text-left transition-all hover:-translate-y-0.5 hover:border-[#A4B07C] cursor-pointer"
-            >
-              <div className="aspect-[16/10] w-full overflow-hidden bg-[#F5F1E5]">
-                <img
-                  src={cat.image}
-                  alt={cat.name}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-editorial text-xl font-semibold text-[#1D472D]">
-                    {cat.name}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#5A6258]">{cat.description}</p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#285B3B]">
-                  Explore {cat.name} <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Featured Products Grid */}
-      <section className="border-y border-[#E4E5DC] bg-[#F7F7F3]">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between mb-8">
+      <section id="home-collection" tabIndex={-1} className="home-section home-categories" aria-labelledby="category-heading">
+        <div className="home-wrap">
+          <div className="home-section-heading" data-home-reveal>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#6F734B]">
-                Featured Care Essentials
-              </p>
-              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D472D]">
-                Everyday Botanical Routines
-              </h2>
+              <p className="home-eyebrow">The collection</p>
+              <h2 id="category-heading" className="home-heading">Find your kind of care.</h2>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/shop')}
-              className="text-sm font-medium text-[#285B3B] hover:underline text-left cursor-pointer"
-            >
-              Shop all {publishedProducts.length} items →
+            <p>From the first cleanse to the finishing touch, discover care for every part of your routine.</p>
+          </div>
+          <div className="home-category-rail" aria-label="Product categories">
+            {CATEGORIES.map((category) => (
+              <button
+                type="button"
+                key={category.name}
+                className="home-category"
+                onClick={() => navigate(`/shop/category/${encodeURIComponent(category.route)}`)}
+              >
+                <span className="home-category-image">
+                  <img src={category.image} alt="" loading="lazy" />
+                  <span className="home-category-arrow"><ArrowRight size={18} aria-hidden="true" /></span>
+                </span>
+                <span className="home-category-title">{category.name}</span>
+                <span className="home-category-description">{category.description}</span>
+              </button>
+            ))}
+          </div>
+          <p className="home-swipe-hint">Swipe to explore <ArrowRight size={14} aria-hidden="true" /></p>
+        </div>
+      </section>
+
+      <section className="home-section home-intro">
+        <div className="home-wrap home-editorial-grid">
+          <div className="home-editorial-image home-reveal-image" data-home-reveal>
+            <img src="/assets/revamp/natural-curls-botanical.jpg" alt="Woman with natural curls beside greenery" loading="lazy" />
+            <span>THE NATURE FIELD WAY</span>
+          </div>
+          <div className="home-editorial-copy" data-home-reveal>
+            <p className="home-eyebrow">Care that understands</p>
+            <h2 className="home-heading">Your hair deserves care that lets it be <em>itself.</em></h2>
+            <p>Nature Field focuses on clear routines and thoughtful formulations for textured, natural and treated hair.</p>
+            <p>Made for the little rituals that make a difference to your day.</p>
+            <button type="button" className="home-text-link" onClick={() => navigate('/about')}>
+              Discover our story <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {featuredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onOpen={(slug) => navigate(`/product/${slug}`)}
-                onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
-              />
+      <section className="home-philosophy">
+        <div className="home-wrap home-philosophy-inner" data-home-reveal>
+          <p className="home-eyebrow">A more considered routine</p>
+          <h2>Care for your hair.<br /><em>Make space for you.</em></h2>
+          <div className="home-philosophy-list">
+            <div><p>Choose care for your hair and your routine.</p></div>
+            <div><p>Explore options for natural, relaxed and treated hair.</p></div>
+            <div><p>Find guidance and support along the way.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="home-featured" aria-labelledby="featured-heading">
+        <div className="home-wrap">
+          <div className="home-section-heading home-section-heading-dark" data-home-reveal>
+            <div>
+              <p className="home-eyebrow">The Nature Field range</p>
+              <h2 id="featured-heading" className="home-heading">The essentials, <em>considered.</em></h2>
+            </div>
+            <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/shop')}>
+              View the full collection <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+          {featuredProducts.length > 0 ? (
+            <>
+              <div className="home-product-rail" ref={productRail} onScroll={updateActiveProduct} aria-label="Featured products">
+                {featuredProducts.map((product) => {
+                  const variant = product.variants.length ? getDefaultVariant(product) : undefined;
+                  return (
+                    <article className="home-product" key={product.id} data-product-slide>
+                      <button type="button" className="home-product-image" onClick={() => navigate(`/product/${product.slug}`)} aria-label={`View ${product.name}`}>
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          loading="lazy"
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg';
+                          }}
+                        />
+                      </button>
+                      <p className="home-product-meta">{product.category}</p>
+                      <button type="button" className="home-product-name" onClick={() => navigate(`/product/${product.slug}`)}>{product.name}</button>
+                      <p className="home-product-description">{product.shortSummary}</p>
+                      <div className="home-product-bottom">
+                        {variant && (
+                          <span>
+                            From {formatNgn(getStartingPriceNgn(product))}
+                            {product.variants.length > 1 && <small className="home-product-variant">Adds {variant.label}</small>}
+                          </span>
+                        )}
+                        {variant && isProductAvailable(product) ? (
+                          <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>
+                            Add <span aria-hidden="true">+</span>
+                          </button>
+                        ) : (
+                          <button type="button" className="home-product-add" onClick={() => navigate(`/product/${product.slug}`)}>
+                            Details <ArrowRight size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="home-carousel-controls">
+                <span aria-live="polite">{String(activeProduct + 1).padStart(2, '0')} / {String(featuredProducts.length).padStart(2, '0')}</span>
+                <div className="home-carousel-progress" aria-hidden="true">
+                  {featuredProducts.map((product, index) => <span key={product.id} className={index === activeProduct ? 'is-active' : ''} />)}
+                </div>
+                <button type="button" aria-label="Previous featured product" disabled={activeProduct === 0} onClick={() => goToProduct(activeProduct - 1)}><ArrowLeft size={18} /></button>
+                <button type="button" aria-label="Next featured product" disabled={activeProduct >= featuredProducts.length - 1} onClick={() => goToProduct(activeProduct + 1)}><ArrowRight size={18} /></button>
+              </div>
+            </>
+          ) : <p>Our collection is currently unavailable. Please check back later.</p>}
+          <p className="home-catalogue-note">Product information, prices and availability are illustrative.</p>
+        </div>
+      </section>
+
+      <section className="home-section home-botanical">
+        <div className="home-wrap home-botanical-grid">
+          <div className="home-botanical-copy" data-home-reveal>
+            <p className="home-eyebrow">Rooted in botanicals</p>
+            <h2 className="home-heading">Thoughtful formulas.<br /><em>Everyday rituals.</em></h2>
+            <p>Explore the ingredients and product guidance behind the collection. Complete ingredient lists are subject to confirmation.</p>
+            <button type="button" className="home-text-link" onClick={() => navigate('/learn')}>
+              Explore the journal <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="home-botanical-image home-reveal-image" data-home-reveal>
+            <img src="/assets/catalog/miracle-oil-gallery.jpg" alt="Nature Field Miracle Oil product photograph" loading="lazy" />
+          </div>
+        </div>
+      </section>
+
+      <section className="home-section home-routine">
+        <div className="home-wrap">
+          <div className="home-section-heading" data-home-reveal>
+            <div><p className="home-eyebrow">A little guidance</p><h2 className="home-heading">Make room for <em>your routine.</em></h2></div>
+            <p>Start where you are. Choose what feels right for your hair and follow each product's guidance.</p>
+          </div>
+          <div className="home-routine-steps">
+            {[
+              ['Explore', 'Browse the collection for your hair and your needs.', '/shop'],
+              ['Choose', 'Find the products and sizes that suit your routine.', '/shop'],
+              ['Learn', 'Discover practical guidance for your haircare journey.', '/learn'],
+            ].map(([title, text, route]) => (
+              <button type="button" key={title} onClick={() => navigate(route)}>
+                <strong>{title}</strong><p>{text}</p><ArrowRight size={19} aria-hidden="true" />
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Brand Trust Pillars */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#6F734B]">
-            Our Standard
-          </p>
-          <h2 className="mt-1 font-editorial text-2xl sm:text-3xl font-semibold text-[#1D472D]">
-            Why Customers Choose Nature Field
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {[
-            {
-              icon: Leaf,
-              title: 'Botanical Formulation Care',
-              body: 'Crafted around familiar plant ingredients such as aloe, shea butter, and botanical oils. Final INCI statements await client verification.',
-            },
-            {
-              icon: Sparkles,
-              title: 'Designed for Textured Hair',
-              body: 'Practical wash-day cleansers, slip conditioners, and moisture-sealing creams tailored for coils, curls, braids, and protective styles.',
-            },
-            {
-              icon: ShieldCheck,
-              title: 'Transparent Ordering & Support',
-              body: 'Verified retail order tracking, clear regional delivery zones, and direct customer support through New Nature Beauty Cosmetics Ltd.',
-            },
-          ].map((pillar) => {
-            const Icon = pillar.icon;
-            return (
-              <div
-                key={pillar.title}
-                className="rounded-2xl border border-[#E4E5DC] bg-white p-6"
-              >
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#F5F1E5] text-[#285B3B]">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <h3 className="mt-4 font-editorial text-lg font-semibold text-[#1D472D]">
-                  {pillar.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#5A6258]">{pillar.body}</p>
-              </div>
-            );
-          })}
+      <section className="home-story">
+        <div className="home-story-image"><img src="/assets/revamp/portrait-afro.jpg" alt="Black woman with natural textured hair" loading="lazy" /></div>
+        <div className="home-story-copy" data-home-reveal>
+          <p className="home-eyebrow">From Nigeria, with care</p>
+          <h2 className="home-heading">Made for the beauty of <em>your hair.</em></h2>
+          <p>Nature Field is operated by New Nature Beauty Cosmetics Ltd, serving natural and treated hair needs in Nigeria and West Africa.</p>
+          <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/about')}>Read our story <ArrowRight size={17} aria-hidden="true" /></button>
         </div>
       </section>
 
-      {/* Distributor Opportunity Banner */}
-      <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6">
-        <div className="overflow-hidden rounded-3xl bg-[#1D472D] text-[#FFFEFA]">
-          <div className="grid grid-cols-1 items-center lg:grid-cols-12">
-            <div className="p-8 sm:p-10 lg:col-span-7 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A4B07C]">
-                Partner Network (Scope B)
-              </p>
-              <h2 className="font-editorial text-3xl sm:text-4xl font-semibold leading-tight">
-                Join the Nature Field Distributor Programme
-              </h2>
-              <p className="max-w-xl text-sm leading-relaxed text-[#DDE5D5]">
-                Salon owners, beauty stores, and verified regional partners can submit an
-                onboarding application, track KYC review, manage partner orders, and view
-                auditable referral attribution.
-              </p>
-              <ul className="space-y-1.5 text-xs text-[#EDF2EA]">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#A4B07C] shrink-0" />
-                  <span>Structured application reference &amp; KYC verification workflow</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#A4B07C] shrink-0" />
-                  <span>Clear separation of Estimated, Pending, Approved, and Reversed cashback states</span>
-                </li>
-              </ul>
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Button
-                  className="bg-[#C34740] hover:bg-[#A32A24] text-white"
-                  onClick={() => navigate('/distributors/apply')}
-                >
-                  Apply as a Distributor
-                </Button>
-                <Button
-                  variant="outline"
-                  className="bg-transparent text-white border-[#4F7D5E] hover:bg-[#285B3B]"
-                  onClick={() => navigate('/distributors/how-it-works')}
-                >
-                  How It Works
-                </Button>
+      <section className="home-section home-support">
+        <div className="home-wrap home-support-grid">
+          <div data-home-reveal>
+            <p className="home-eyebrow">Here when you need us</p>
+            <h2 className="home-heading">Good care starts with <em>good questions.</em></h2>
+            <p>Find clear product guidance and support for your haircare journey.</p>
+            <button type="button" className="home-text-link" onClick={() => navigate('/contact')}>Talk to us <ArrowRight size={17} aria-hidden="true" /></button>
+          </div>
+          <div className="home-faq">
+            {FAQS.map((faq, index) => (
+              <div key={faq.question}>
+                <button type="button" onClick={() => setOpenFaq(openFaq === index ? -1 : index)} aria-expanded={openFaq === index}>
+                  {faq.question}<ChevronDown size={18} className={openFaq === index ? 'is-open' : ''} aria-hidden="true" />
+                </button>
+                {openFaq === index && <p>{faq.answer}</p>}
               </div>
-            </div>
-            <div className="lg:col-span-5 h-full">
-              <img
-                src="/assets/media/fulfilment-box.jpg"
-                alt="Nature Field distributor dispatch carton concept"
-                className="h-64 w-full object-cover lg:h-full"
-              />
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Blog / Learning Preview */}
-      <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between mb-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#6F734B]">
-              Education &amp; Guides
-            </p>
-            <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1D472D]">
-              Healthy Hair Journey &amp; Tips
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/learn')}
-            className="text-sm font-medium text-[#285B3B] hover:underline text-left cursor-pointer"
-          >
-            Read all guides →
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {articles.map((article) => (
-            <button
-              key={article.id}
-              type="button"
-              onClick={() => navigate(`/learn/${article.slug}`)}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#E4E5DC] bg-white text-left transition-all hover:border-[#A4B07C] cursor-pointer"
-            >
-              <div className="aspect-[16/10] w-full overflow-hidden bg-[#F5F1E5]">
-                <img
-                  src={article.coverImage}
-                  alt={article.title}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6F734B]">
-                    {article.category} · {article.readTime}
-                  </p>
-                  <h3 className="mt-1.5 font-editorial text-lg font-semibold text-[#1D472D] group-hover:text-[#285B3B]">
-                    {article.title}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#5A6258] line-clamp-2">
-                    {article.excerpt}
-                  </p>
-                </div>
-                <span className="mt-4 text-xs font-semibold text-[#285B3B]">Read Article →</span>
-              </div>
-            </button>
-          ))}
+      <section className="home-community">
+        <div className="home-wrap" data-home-reveal>
+          <p className="home-eyebrow">Stay close to the journey</p>
+          <h2 className="home-heading">Join the Nature Field <em>family.</em></h2>
+          <p>Newsletter sign-up is not connected yet. Your email will not be saved or sent.</p>
+          {leadSubmitted ? (
+            <p className="home-newsletter-status" role="status">Sign-up is unavailable. Your email was not saved or sent.</p>
+          ) : (
+            <form className="home-newsletter" onSubmit={(event) => { event.preventDefault(); setLeadEmail(''); setLeadSubmitted(true); }}>
+              <label className="sr-only" htmlFor="nature-field-lead-email">Email address</label>
+              <input id="nature-field-lead-email" type="email" required value={leadEmail} onChange={(event) => setLeadEmail(event.target.value)} placeholder="Email address" />
+              <button type="submit" className="home-button home-button-light">Join the community <ArrowRight size={17} aria-hidden="true" /></button>
+            </form>
+          )}
         </div>
       </section>
     </div>

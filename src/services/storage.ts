@@ -60,8 +60,8 @@ export function createSeedBusinessState(): PersistedBusinessState {
     updatedAt: new Date().toISOString(),
     products: deepClone(SEED_PRODUCTS),
     cart: [
-      { productId: 'nf-prod-01', variantId: 'v-01-250', quantity: 1 },
-      { productId: 'nf-prod-04', variantId: 'v-04-100', quantity: 1 },
+      { productId: 'nf-prod-01', variantId: 'v-01-100g', quantity: 1 },
+      { productId: 'nf-prod-02', variantId: 'v-02-100ml', quantity: 1 },
     ],
     orders: deepClone(SEED_ORDERS),
     profile: deepClone(SEED_PROFILE),
@@ -141,6 +141,51 @@ function isValidBusinessStateShape(candidate: unknown): candidate is PersistedBu
   );
 }
 
+function restoreKnownDemoApplicationOwners(state: PersistedBusinessState): PersistedBusinessState {
+  const ownersByApplicationId = new Map<string, string>();
+  for (const application of SEED_APPLICATIONS) {
+    if (application.distributorAccountId) {
+      ownersByApplicationId.set(application.id, application.distributorAccountId);
+    }
+  }
+  let changed = false;
+  const applications = state.applications.map((application) => {
+    const ownerId = ownersByApplicationId.get(application.id);
+    if (application.distributorAccountId || !ownerId) return application;
+    changed = true;
+    return { ...application, distributorAccountId: ownerId };
+  });
+  return changed ? { ...state, applications } : state;
+}
+
+function reconcileDemoCatalogue(state: PersistedBusinessState): PersistedBusinessState {
+  const canonicalProducts = deepClone(SEED_PRODUCTS);
+  const needsRefresh =
+    state.products.length !== canonicalProducts.length ||
+    state.products.some((product) =>
+      !canonicalProducts.some(
+        (canonical) =>
+          canonical.id === product.id &&
+          canonical.slug === product.slug &&
+          canonical.name === product.name &&
+          canonical.category === product.category
+      )
+    );
+
+  if (!needsRefresh) return state;
+
+  const validCart = state.cart.filter((item) => {
+    const product = canonicalProducts.find((candidate) => candidate.id === item.productId);
+    return Boolean(product?.variants.some((variant) => variant.id === item.variantId));
+  });
+
+  return {
+    ...state,
+    products: canonicalProducts,
+    cart: validCart,
+  };
+}
+
 export function loadPersistedBusinessState(
   storage: StorageLike = resolveBrowserStorage()
 ): BusinessStateSnapshot {
@@ -158,7 +203,10 @@ export function loadPersistedBusinessState(
       savePersistedBusinessState(recovered, storage);
       return { state: recovered, recoveredFromCorruption: true };
     }
-    return { state: parsed, recoveredFromCorruption: false };
+    const ownedState = restoreKnownDemoApplicationOwners(parsed);
+    const state = reconcileDemoCatalogue(ownedState);
+    if (state !== parsed) savePersistedBusinessState(state, storage);
+    return { state, recoveredFromCorruption: false };
   } catch {
     const recovered = createSeedBusinessState();
     savePersistedBusinessState(recovered, storage);

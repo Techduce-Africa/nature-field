@@ -22,7 +22,7 @@ export function ProductCard({
   const price = getStartingPriceNgn(product);
 
   return (
-    <article className="group flex flex-col rounded-xl border border-[#E4E5DC] bg-white overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#A4B07C]">
+    <article className="group flex flex-col overflow-hidden rounded-[12px] bg-white shadow-[0_1px_2px_rgba(40,43,36,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(40,43,36,0.10)]">
       <button
         type="button"
         onClick={() => onOpen(product.slug)}
@@ -30,7 +30,11 @@ export function ProductCard({
       >
         <img
           src={product.image}
-          alt={`${product.name} illustrative packaging concept`}
+          alt={product.isIllustrativeAsset ? `${product.name} official Nature Field product pack shot` : product.name}
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg';
+          }}
           className="h-full w-auto max-w-full rounded-xl object-contain shadow-xs ring-1 ring-black/8 transition-transform duration-300 group-hover:scale-[1.04]"
           loading="lazy"
         />
@@ -61,7 +65,9 @@ export function ProductCard({
             <p className="text-[15px] font-semibold text-[#1D472D] tabular-nums font-mono">
               {formatNgn(price)}
             </p>
-            <p className="text-[11px] text-[#5A6258]">{defaultVariant.sizeText} · Illustrative</p>
+            <p className="text-[11px] text-[#5A6258]">
+              {defaultVariant.sizeText} · Catalogue availability
+            </p>
           </div>
           {available ? (
             <Button

@@ -56,7 +56,7 @@ export interface Product {
   id: string;
   slug: string;
   name: string;
-  category: 'Hair Shampoo' | 'Hair Conditioner' | 'Hair Cream' | 'Oils & Serums' | 'Styling & Care';
+  category: 'Organic' | 'Hair Shampoo' | 'Hair Conditioner' | 'Hair Cream' | 'Styling & Care';
   hairNeeds: string[];
   shortSummary: string;
   description: string;
@@ -148,6 +148,7 @@ export type ApplicationStatus =
 
 export interface DistributorApplication {
   id: string;
+  distributorAccountId?: string;
   reference: string;
   applicantName: string;
   businessName: string;

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /account/
+Disallow: /distributor/
+Disallow: /admin/
+Disallow: /extensions/
+Disallow: /screen-map
+
+Sitemap: /sitemap.xml

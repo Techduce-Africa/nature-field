@@ -1,7 +1,11 @@
 # Nature Field — Project State & Verification Register
 
-> **Last updated:** 2026-11-24  
-> **Current Delivery Stage:** **Commercial Productisation & Production Frontend Refinement** (Decommissioned user-visible SC identifiers; verified end-to-end frontend flows; ready for backend integration).  
+> **Current Slice 2 review — 2026-11-25:** Standalone customer, distributor and staff access interfaces have been extended, including separate invitation forms and clearly labelled local demo application handoff. Customer/distributor identity, invitation, delivery, recovery and activation remain unconnected. The Slice 2 completion gate is **not met**: service-dependent outcomes, typed identity adapter contracts and a complete walkthrough remain open. See [QA_REPORT.md](./QA_REPORT.md) for the current matrix and test evidence. Historical demo-login claims below do not describe the current standalone access routes.
+
+> **Last updated:** 2026-11-25
+>
+> **Current Delivery Stage:** **Product reconciliation and verified local connected foundation** (demo retained; staff sign-in and account-owned draft labels verified locally; broader server-authoritative workflows and customer acceptance remain open).
+>
 > **Governance Status Scale (`PROJECT_GOVERNANCE.md` §7):** `Not started` | `In progress` | `Implemented — unverified` | `Verified` | `Blocked` | `Deferred` | `Out of scope`
 
 ---
@@ -77,8 +81,8 @@
 
 ## 6. Next Actions
 
-1. Review the Stage A deliverables and the [Stage B blueprint](./NATURE_FIELD_STAGE_B_IMPLEMENTATION_BLUEPRINT.md); obtain written decisions for the relevant items in `OPEN_DECISIONS.md` (`OD-01`–`OD-19`).
-2. Approve the first workstream, its architecture decisions and acceptance gates before changing code or replacing demo adapters.
+1. Use the [reconciliation pack](./docs/reconciliation/Nature_Field_Product_Implementation_Reconciliation.md) to trace findings to the original sources, expanded product definition and applicable evidence.
+2. Keep WS2 as Identity and Permissions in the [Stage B blueprint](./NATURE_FIELD_STAGE_B_IMPLEMENTATION_BLUEPRINT.md). Product reconciliation is a separate review and acceptance gate; obtain scope and decision approvals for the affected implementation slice before proceeding.
 
 ---
 
@@ -130,4 +134,10 @@
 - **PostgreSQL 18.7 is installed and running locally and the foundation acceptance gate passed against it.** The EDB installer requires administrator rights that were unavailable, and the EDB endpoint intermittently blocked automated access, so the official EDB Windows **binary archive** was used instead: extracted under `%USERPROFILE%\pg-bin`, `initdb` with scram-sha-256, started with `pg_ctl` as a user-level process (no Windows service, no admin, no Docker, no cloud). Another tenant on this shared machine already expected port 5432, so the instance listens on **127.0.0.1:55432** (a demonstrated conflict). Separate least-privilege roles (`nf_dev`, `nf_test`) own separate databases (`nature_field_dev`, `nature_field_test`); credentials live only in gitignored `.env`/`.env.test`.
 - Verified against real PostgreSQL 18.7: `prisma migrate deploy` applied the initial migration (8 tables, 6 FKs, draft check constraints, append-only audit trigger) and is idempotent; the Express backend starts and serves DB-backed `/ready`; Supertest integration covers denied access, role/ownership checks, idempotent replay, `409` key conflict, correlated durable audit, outbox linkage, append-only trigger rejection, session revocation and persistence across a new client; Playwright drove the real Chrome connected flow (sign in → create draft → reload/persist → sign out). Also green: 17 unit tests, `tsc --noEmit`, production build, and zero `npm audit` advisories after a same-major Effect override for Prisma tooling.
 - The local worker only acknowledges internal outbox records. The private storage adapter is not exposed through public routes. Public staff registration is not mounted. Production hosting, privilege separation (migration vs runtime roles), identity recovery/invitation delivery, administrative revocation, MFA, S3-compatible storage, and a trusted-proxy IP configuration for Better Auth rate limiting still need decisions and verification.
-- A local Git repository was initialised and a verified checkpoint commit made; `.env`/`.env.test`/`server/generated`/data dirs are ignored and no real credentials are tracked. No remote is configured and nothing was pushed — confirming the intended GitHub repository and pushing require user authorization. Retain the 53 baseline and seven optional screens. The Business Configuration Centre may now proceed on this foundation.
+- A local Git repository was initialised and a verified checkpoint commit made; `.env`/`.env.test`/`server/generated`/data dirs are ignored and no real credentials are tracked. No remote was configured and nothing was pushed at that milestone. Retain the 53 baseline and seven optional screens. The local foundation is a prerequisite for the Business Configuration Centre, not authority to implement or activate it.
+
+## 11. Product and implementation reconciliation (2026-11-25)
+
+- The [documentation index](./docs/README.md) distinguishes original baseline requirements, necessary journey-completion requirements, internal improvements, optional enhancements and approval-gated work. Expanded requirements are tracked without forcing them into the 60-screen count.
+- Original PRD v4.2 confirms `SC-044` and `SC-059` are `B`. The [integrated tracker extract](./docs/reconciliation/Nature_Field_60_Screen_Story_Reconciliation.csv) corrects those two incoming classifications without changing any ID, approval state or optional classification.
+- The Master Tracker is a working record: story QA, design approval and client approval are separate from local engineering verification. Strategy/design sign-off, staging acceptance, independent QA/UAT, launch and handover are not established by the local results. See [QA_REPORT.md](./QA_REPORT.md) for the recorded runs; no new application verification was performed during integration.

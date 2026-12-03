@@ -1,0 +1,16 @@
+{
+  "name": "Nature Field",
+  "short_name": "Nature Field",
+  "description": "Botanical haircare for natural and treated hair.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFEFA",
+  "theme_color": "#285B3B",
+  "icons": [
+    {
+      "src": "/assets/nature-field-logo.png",
+      "sizes": "85x83",
+      "type": "image/png"
+    }
+  ]
+}

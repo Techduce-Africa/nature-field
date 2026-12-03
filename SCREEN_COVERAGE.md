@@ -14,7 +14,7 @@ This register confirms 1-to-1 coverage of all **60 canonical screens** (`SC-001`
 | `SC-003` | Contact | E | Corporate content | `/contact` | `features/public/PublicPages.tsx` |
 | `SC-004` | Help | E | FAQ | `/help` | `features/public/PublicPages.tsx` |
 | `SC-005` | Distributor Opportunity | B | Programme landing | `/distributors` | `features/public/PublicPages.tsx` |
-| `SC-006` | Distributor How It Works | B | Programme landing | `/distributors/how-it-works` | `features/public/PublicPages.tsx` |
+| `SC-006` | Distributor How It Works | B | On-page timeline | `/distributors#how-it-works` (legacy URL redirects) | `features/public/PublicPages.tsx` |
 | `SC-007` | Distributor FAQ | B | FAQ | `/distributors/faq` | `features/public/PublicPages.tsx` |
 | `SC-008` | Distributor Application | B | Application | `/distributors/apply` | `features/public/PublicPages.tsx` |
 | `SC-009` | Blog | E | Article listing | `/learn` | `features/public/PublicPages.tsx` |
@@ -95,6 +95,8 @@ This register confirms 1-to-1 coverage of all **60 canonical screens** (`SC-001`
 ## Experience & Operational Workflow Coverage Summary (2026-11-24)
 
 The canonical inventory above is unchanged: 60 screen records, 53 baseline and 7 optional `X`. The 2026-11-24 QA record reports route probes for 58 canonical routes; route responses and screen rendering do not establish workflow completeness or production readiness.
+
+The [60-Screen Story Reconciliation CSV](./docs/reconciliation/Nature_Field_60_Screen_Story_Reconciliation.csv) maps the original IDs to the Master Tracker stories. The original PRD confirms `B` for `SC-044` and `SC-059`, as recorded above; the integrated CSV corrects those two cells from the incoming extract. See the [requirements classifications](./docs/README.md#requirements-and-ownership) for expanded journey requirements that do not require new canonical screens.
 
 ### Existing screen coverage vs. lifecycle gaps
 

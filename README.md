@@ -8,6 +8,8 @@ Complete, responsive, modular React + TypeScript frontend implementation for **N
 
 ---
 
+Start with the [Nature Field documentation index](./docs/README.md) for foundational sources, expanded product requirements, reconciliation and operational records. The connected local foundation is not a hosted deployment or completion of the five product experiences.
+
 ## Architecture & Directory Structure
 
 ```
@@ -44,22 +46,32 @@ src/
     └── validation.ts            # Inline form validation rules
 ```
 
-## Five Experiences & Scope Governance
+## Five Experiences & Scope Governance (demo unless otherwise noted)
 
-- **Experience A — Public Website (`SC-001`–`SC-014`)**: Brand home (Option A editorial hierarchy), corporate about, validated contact & FAQs, distributor opportunity overview/application, learning journal, and policy drafts.
-- **Experience B — Ecommerce (`SC-015`–`SC-021`)**: Live catalogue filtering/sorting, category collections, product detail with SKU variants & tabs, global search, shopping bag, validated checkout with simulated payment states (`Success`, `Pending`, `Failed`), and order confirmation receipts.
-- **Experience C — Customer Account (`SC-022`–`SC-028`)**: Sign-in/registration simulation, account hub, live order tracking (`SC-024`/`SC-025` reflecting newly placed orders), editable profile, full address book CRUD, and 3-step password recovery.
+- **Experience A — Public Website (`SC-001`–`SC-014`)**: Brand home with a three-image carousel and collection scroll cue, About with brand story and standards, Contact with a photographic hero and validated enquiry form, FAQs, distributor onboarding timeline and application, learning journal, and policy drafts. Motion respects reduced-motion preferences.
+- **Experience B — Ecommerce (`SC-015`–`SC-021`)**: Illustrative catalogue filtering/sorting, category collections, product detail with SKU variants & tabs, global search, and a shopping bag with a floating mini-cart for editing quantities and reviewing the subtotal. The mini-cart opens the existing checkout and stays out of the checkout flow. Checkout uses simulated payment states (`Success`, `Pending`, `Failed`) and provides order confirmation receipts. Production builds block checkout and ordering.
+- **Experience C — Customer Account (`SC-022`–`SC-028`)**: Standalone sign-in, registration, six-digit verification, recovery and reset forms validate input but disclose that customer identity and delivery are not connected. No account is created, message sent, code verified or password changed. The displayed eight-character password minimum is an interface requirement, not a confirmed backend policy. The account hub, order tracking, profile and address book remain demo workflows.
 - **Experience D — Baseline Distributor Centre (`SC-029`, `SC-030`, `SC-034`–`SC-040`, `SC-042`, `SC-043`)**: Application status tracking & correction resubmission (`SC-029`), overview (`SC-030`), own purchases, privacy-masked referrals (`SC-036`/`SC-037`), 4-state cashback ledger (`Estimated`, `Pending`, `Approved`, `Reversed` — with no self-withdrawal button), metadata-only KYC upload (`SC-040`), business profile, and support ticketing (`SC-043`).
-- **Experience E — Business Administration (`SC-044`–`SC-049`, `SC-052`–`SC-056`, `SC-058`–`SC-060`)**: Live KPI dashboard, order queue & status transitions, catalogue publishing synced to storefront, customer & distributor account directories, application review (`SC-048`), 3-level sponsor tree & anti-cycle checker (`SC-052`), cashback approvals & reversals with maker-checker notes (`SC-054`), restricted KYC review (`SC-055`), sales summaries, CMS editing (`SC-058`), RBAC staff management (`SC-059`), and live append-only audit feed (`SC-060`).
+- Distributor application and status are local demos, not submissions or authoritative lookups, and are unavailable outside demo development. Distributor sign-in, invitation (`/distributor/auth?view=invite`), recovery and reset forms do not connect to identity or delivery services. Staff invitation (`/admin/auth?view=invite`) and recovery forms are likewise unconnected; provisioned staff sign-in requires the connected foundation.
+- **Experience E — Business Administration (`SC-044`–`SC-049`, `SC-052`–`SC-056`, `SC-058`–`SC-060`)**: Demo KPI dashboard, order queue & status transitions, local catalogue publishing, customer & distributor account directories, application review (`SC-048`), 3-level sponsor tree & anti-cycle checker (`SC-052`), cashback approvals & reversals with maker-checker notes (`SC-054`), restricted KYC review (`SC-055`), sales summaries, CMS editing (`SC-058`), demo roles and a mock audit feed (`SC-060`). These screens are unavailable in production; the separate connected foundation has its own server-authorized draft and audit boundary.
 - **Segregated Optional Extensions (`X`)**: `SC-031`, `SC-032`, `SC-033`, `SC-041`, `SC-050`, `SC-051`, `SC-057` are isolated under `/extensions/*` and excluded from baseline menus pending formal commercial sign-off.
 
 ## Running Locally (VS Code & Node.js)
+
+`npm run dev` is an explicitly local development demo: the persona switcher, mock business
+services and local demo state are not authentication or real transactions. Do not expose this
+development server as a production service. `npm run dev:connected` disables demo authority and
+uses the local staff foundation. The production build also disables demo controls and adapters,
+ignores stored demo sessions, blocks simulated transactions and fails closed for unconnected
+customer, distributor and administration routes. It can reach the existing staff foundation only
+through its same-origin API; it does not make that foundation production-ready.
 
 ```bash
 npm install
 npm run dev       # Starts the demo server on port 3100
 npm run lint      # TypeScript check (tsc --noEmit)
 npm run build     # Production Vite bundle
+npx playwright test -c e2e/production-separation.config.ts # Test the built bundle
 npx --yes tsx --test src/data/screenRegistry.test.ts src/utils/commerce.test.ts
 ```
 
@@ -119,7 +131,7 @@ Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud 
    Remove-Item Env:\NF_ALLOW_DEV_SEED
    ```
 
-4. From the project directory in separate PowerShell terminals run `npm.cmd run backend:dev`, `npm.cmd run dev:connected`, and `npm.cmd run worker:dev`. Open `http://127.0.0.1:3100/admin/auth`. `BETTER_AUTH_URL` must match the frontend origin you open (it is the trusted origin for sign-in); use `http://127.0.0.1:3100` for the default dev port. The API binds to `127.0.0.1:3101`; `/api/foundation/v1/health` checks liveness and `/api/foundation/v1/ready` checks database readiness. The connected session does not authorise other demo routes. Connected mode is excluded from the default frontend build.
+4. From the project directory in separate PowerShell terminals run `npm.cmd run backend:dev`, `npm.cmd run dev:connected`, and `npm.cmd run worker:dev`. Open `http://127.0.0.1:3100/admin/auth` and sign in with a provisioned staff account to reach `/admin/foundation`. `BETTER_AUTH_URL` must match the frontend origin you open (it is the trusted origin for sign-in); use `http://127.0.0.1:3100` for the default dev port. The API binds to `127.0.0.1:3101`; `/api/foundation/v1/health` checks liveness and `/api/foundation/v1/ready` checks database readiness. The connected session does not authorise other demo routes. A production build uses the same-origin foundation API only if one is configured separately; it otherwise reports the service unavailable.
 5. For integration and browser tests, stop development servers, use a **separate** PowerShell terminal and set its process-local `DATABASE_URL` to the test role and `nature_field_test` (a gitignored `.env.test` is convenient). Set a separate `BETTER_AUTH_SECRET`. Run `npm.cmd run db:migrate`, `npm.cmd run test:backend`, and `npm.cmd run test:e2e` (the Playwright config uses the installed Chrome via `channel: 'chrome'`; set `NF_E2E_PORT` and a matching `BETTER_AUTH_URL` if 3100 is busy). Use only synthetic test records. Run `npm.cmd test`, `npm.cmd run lint`, and `npm.cmd run build` for demo regression and compilation.
 
 The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\foundation.sqlite`. It is not read by the new backend, and no legacy or demo data is imported. Keep a private recovery copy until cutover is verified.
@@ -135,7 +147,7 @@ The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\fo
 The [REST OpenAPI contract](./server/openapi.yaml) covers the connected foundation. The outbox worker acknowledges only internal audit markers; it does not deliver external events. Private filesystem storage is an unexposed adapter, not a KYC or media endpoint. Before production, deploy a same-origin API/frontend configuration over HTTPS, separate migration and runtime privileges, and approve identity recovery/invitation, MFA and storage operations.
 
 1. **Authoritative Pricing & Totals**: Cart and Checkout display explicit *illustrative* prices and delivery fee placeholders (`₦2,500`). Production checkout must recalculate prices, shipping zones, discounts, and taxes exclusively on the backend.
-2. **Payment Verification**: Checkout simulates payment states (`Paid`, `Pending`, `Failed`) for QA testing; production requires server-verified webhook reconciliation before fulfilling orders or accruing cashback.
-3. **Authentication & RBAC**: Portal Switcher strip at the top is a prototype inspection bar. Replace with server-issued sessions, real password hashing/verification, and strict role middleware.
+2. **Payment Verification**: Demo checkout simulates payment states (`Paid`, `Pending`, `Failed`) for QA testing; production checkout is unavailable and requires server-verified webhook reconciliation before fulfilling orders or accruing cashback.
+3. **Authentication & RBAC**: Demo role switching is limited to local development/test. The connected staff foundation checks server-issued sessions and permissions; customer and distributor identity and other staff capabilities remain unconnected.
 4. **KYC Private Storage**: KYC file fields submit metadata references only (`nin_slip_****.pdf`) to avoid exposing PII in client state. Production must upload to encrypted private object storage with signed time-limited reviewer URLs.
-5. **DuceCRM Sync**: Support enquiries (`SC-003`, `SC-043`) persist locally with `Logged (CRM Unverified)` and record a warning in `SC-060` until DuceCRM API entitlement is confirmed.
+5. **DuceCRM Sync**: Demo support enquiries (`SC-003`, `SC-043`) persist locally with `Logged (CRM Unverified)`; production enquiry submission is unavailable until an authoritative service is connected.

@@ -23,7 +23,6 @@ import {
 } from './domain/permissions';
 import {
   AdminApplicationsPage,
-  AdminAuthPage,
   AdminCustomersPage,
   AdminDashboardPage,
   AdminDistributorsPage,
@@ -44,16 +43,13 @@ import { CartPage, CheckoutPage, OrderConfirmationPage } from './features/commer
 import { ProductDetailPage, SearchPage, ShopCataloguePage } from './features/commerce/ShopPages';
 import {
   CustomerAddressesPage,
-  CustomerAuthPage,
   CustomerOrderDetailPage,
   CustomerOrdersPage,
   CustomerOverviewPage,
   CustomerProfilePage,
-  PasswordRecoveryPage,
 } from './features/customer/CustomerPages';
 import {
   DistributorApplicationStatusPage,
-  DistributorAuthPage,
   DistributorCashbackHistoryPage,
   DistributorCashbackPage,
   DistributorKycPage,
@@ -82,9 +78,9 @@ import {
   ContactPage,
   DistributorApplicationPage,
   DistributorFaqPage,
-  DistributorHowItWorksPage,
   DistributorOpportunityPage,
   HelpPage,
+  LegacyDistributorHowItWorksRedirect,
   PolicyPage,
 } from './features/public/PublicPages';
 import { ScreenMapPage } from './features/public/ScreenMapPage';
@@ -95,10 +91,127 @@ import {
   ExtensionsLayout,
 } from './layouts/PortalLayouts';
 import { PublicCommerceLayout } from './layouts/PublicCommerceLayout';
+import { AccessPage, AccessRedirect } from './features/auth/AccessPages';
+import { FoundationPanel } from './features/admin/FoundationPanel';
+
+declare const __NF_CONNECTED__: boolean;
+declare const __NF_DEMO__: boolean;
 
 interface StaticRouteEntry {
   path: string;
   render: () => React.ReactNode;
+}
+
+function DemoPortalNotice() {
+  return <p className="mb-5 rounded-xl border border-[#E4E5DC] bg-[#F5F1E5] px-4 py-3 text-xs text-[#5A6258]">
+    Demo experience only. This simulated session is not a verified account or a security authorization.
+  </p>;
+}
+
+function ServiceUnavailable({ title, message }: { title: string; message: string }) {
+  const { navigate } = useRouter();
+  return (
+    <PublicCommerceLayout>
+      <div className="mx-auto max-w-xl space-y-4 px-4 py-16">
+        <h1 className="font-editorial text-3xl font-semibold text-[#1D472D]">{title}</h1>
+        <p role="status" className="text-sm text-[#5A6258]">{message}</p>
+        <Button onClick={() => navigate('/')}>Return to storefront</Button>
+      </div>
+    </PublicCommerceLayout>
+  );
+}
+
+function usePublicPageMeta(pathname: string) {
+  React.useEffect(() => {
+    const metadata: Record<string, { title: string; description: string }> = {
+      '/': {
+        title: 'Nature Field | Botanical Haircare for Natural and Treated Hair',
+        description: 'Discover Nature Field botanical haircare and explore care for natural and treated hair.',
+      },
+      '/about': {
+        title: 'About Nature Field | Nigerian Botanical Haircare',
+        description: 'Learn about Nature Field, New Nature Beauty Cosmetics Ltd and its approach to African hair care.',
+      },
+      '/contact': {
+        title: 'Contact Nature Field',
+        description: 'Contact Nature Field for product, order and distributor support.',
+      },
+      '/shop': {
+        title: 'Nature Field Shop | Botanical Haircare Products',
+        description: 'Browse Nature Field haircare products for natural and treated hair.',
+      },
+      '/search': {
+        title: 'Search Nature Field Products and Guides',
+        description: 'Search Nature Field products and hair care guides.',
+      },
+      '/learn': {
+        title: 'Nature Field Haircare Journal',
+        description: 'Read practical haircare guides and botanical hair care education.',
+      },
+      '/distributors': {
+        title: 'Become a Nature Field Distributor',
+        description: 'Learn about the Nature Field distributor opportunity and onboarding process.',
+      },
+    };
+    const cleanPath = pathname.replace(/\/+$/, '') || '/';
+    const category = cleanPath.match(/^\/shop\/category\/(.+)$/);
+    const product = cleanPath.match(/^\/product\/(.+)$/);
+    const article = cleanPath.match(/^\/learn\/(.+)$/);
+    const meta = category
+      ? {
+          title: `${decodeURIComponent(category[1])} | Nature Field Shop`,
+          description: `Browse Nature Field ${decodeURIComponent(category[1]).toLowerCase()} hair care products.`,
+        }
+      : product
+        ? {
+            title: `${decodeURIComponent(product[1]).replace(/-/g, ' ')} | Nature Field`,
+            description: 'View Nature Field product information, options and approved care guidance.',
+          }
+        : article
+          ? {
+              title: `${decodeURIComponent(article[1]).replace(/-/g, ' ')} | Nature Field Journal`,
+              description: 'Read a Nature Field haircare guide.',
+            }
+          : metadata[cleanPath] ?? {
+              title: 'Nature Field',
+              description: 'Botanical haircare for natural and treated African hair.',
+            };
+
+    document.title = meta.title;
+    const setMeta = (name: string, content: string) => {
+      let element = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute('name', name);
+        document.head.appendChild(element);
+      }
+      element.setAttribute('content', content);
+    };
+    const setProperty = (property: string, content: string) => {
+      let element = document.querySelector<HTMLMetaElement>(`meta[property="${property}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute('property', property);
+        document.head.appendChild(element);
+      }
+      element.setAttribute('content', content);
+    };
+    setMeta('description', meta.description);
+    setProperty('og:title', meta.title);
+    setProperty('og:description', meta.description);
+    setProperty('og:type', 'website');
+    setProperty('og:image', `https://naturefield.com.ng/assets/revamp/nf-source-1.jpg`);
+    setMeta('twitter:card', 'summary_large_image');
+    setMeta('twitter:image', `https://naturefield.com.ng/assets/revamp/nf-source-1.jpg`);
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', `https://naturefield.com.ng${cleanPath}`);
+  }, [pathname]);
 }
 
 const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
@@ -107,7 +220,7 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
   { path: '/contact', render: () => <ContactPage /> },
   { path: '/help', render: () => <HelpPage /> },
   { path: '/distributors', render: () => <DistributorOpportunityPage /> },
-  { path: '/distributors/how-it-works', render: () => <DistributorHowItWorksPage /> },
+  { path: '/distributors/how-it-works', render: () => <LegacyDistributorHowItWorksRedirect /> },
   { path: '/distributors/faq', render: () => <DistributorFaqPage /> },
   { path: '/distributors/apply', render: () => <DistributorApplicationPage /> },
   { path: '/learn', render: () => <BlogPage /> },
@@ -117,19 +230,19 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
       <PolicyPage
         screenId="SC-011"
         title="Shipping & Delivery Policy"
-        intro="Delivery coverage, hub pickup options, and dispatch timelines for retail and partner orders."
+        intro="Approved delivery coverage, methods, fees and timelines will be published here."
         sections={[
           {
             heading: '1. Delivery Coverage & Channels',
-            body: 'Nationwide courier dispatch across Nigerian states and optional Lagos Hub Pickup. Delivery zones, transit estimates, and carrier schedules are confirmed during checkout.',
+            body: 'Final coverage, courier methods and any pickup locations require operational approval. No delivery promise is confirmed until the approved policy is effective.',
           },
           {
             heading: '2. Delivery Rates & Handling',
-            body: 'Shipping calculations are based on delivery location and order volume. Final applicable shipping fees are confirmed before payment authorization.',
+            body: 'No delivery fee or free-shipping threshold is confirmed by this prototype. Eligible charges are calculated only by an authoritative service.',
           },
           {
             heading: '3. Dispatch Windows & Tracking',
-            body: 'Verified orders are queued for fulfillment during business operating hours. Customers and distributors receive tracking references and live status updates within their order history.',
+            body: 'Verified dispatch and tracking procedures are not connected. No fulfilment or tracking commitment is live in this experience.',
           },
         ]}
       />
@@ -141,15 +254,15 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
       <PolicyPage
         screenId="SC-012"
         title="Returns & Refunds Policy"
-        intro="Guidelines for returns, damaged goods inspection, and refund processing."
+        intro="Approved return eligibility and refund procedures require client and legal confirmation."
         sections={[
           {
             heading: '1. Return Eligibility Window',
-            body: 'Unopened cosmetic products with intact original tamper seals, or items confirmed damaged upon delivery, may be submitted for customer care review within our standard return window.',
+            body: 'No standard return window or eligibility rule is confirmed in this prototype. The final policy will state sealed, opened, damaged and other cases separately.',
           },
           {
             heading: '2. Refund Processing & Order Adjustments',
-            body: 'Approved refunds are issued to the original verified payment channel following physical inspection. Where an order involved partner attribution, corresponding commission records are automatically adjusted.',
+            body: 'Refund and compensation procedures require approved operational and payment controls. No refund or cashback adjustment is implied by the local demo.',
           },
         ]}
       />
@@ -161,15 +274,15 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
       <PolicyPage
         screenId="SC-013"
         title="Privacy Notice & Data Protection"
-        intro="Information regarding customer account data, security, and document retention under Nigerian Data Protection regulations."
+        intro="Final privacy, retention and rights procedures require legal and operational approval."
         sections={[
           {
             heading: '1. Personal & Order Information',
-            body: 'Customer contact details, delivery addresses, and purchase histories are collected exclusively to process transactions, manage customer care inquiries, and maintain account integrity.',
+            body: 'The final notice will identify approved categories, lawful purposes, retention periods and customer rights. This prototype does not represent a live data collection programme.',
           },
           {
             heading: '2. Partner Verification & Compliance Records',
-            body: 'Distributor identity and business registration files are retained in encrypted, restricted object storage accessible exclusively to authorized compliance reviewers. Access is strictly audited.',
+            body: 'Private verification records require approved storage, access and retention controls. No live private document vault or compliance decision is connected.',
           },
         ]}
       />
@@ -181,15 +294,15 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
       <PolicyPage
         screenId="SC-014"
         title="Terms & Conditions"
-        intro="Commercial operating terms governing storefront orders and distributor partnerships."
+        intro="Approved commercial terms are required before launch."
         sections={[
           {
             heading: '1. Retail Orders & Server Pricing',
-            body: 'All catalogue listings, pricing, and taxes are subject to authoritative server confirmation upon final order submission.',
+            body: 'Catalogue, pricing, tax and delivery totals require authoritative server confirmation before any live purchase.',
           },
           {
             heading: '2. Distributor Programme & Conditional Cashback',
-            body: 'Submission of a distributor application does not guarantee approval. Estimated cashback amounts remain non-withdrawable until order fulfilment confirmation and Finance approval under the active versioned programme policy.',
+            body: 'Application submission does not guarantee approval. Programme eligibility, rewards and payout rules remain unconfigured until independently approved.',
           },
         ]}
       />
@@ -203,9 +316,25 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
 ];
 
 function RouteView() {
-  const { pathname, navigate } = useRouter();
+  const { pathname, search, navigate } = useRouter();
   const { demoSession } = useAppState();
+  usePublicPageMeta(pathname);
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
+
+  if (!__NF_DEMO__) {
+    if (cleanPath === '/cart' || cleanPath === '/checkout' || matchRoutePattern('/checkout/confirmation/:ref', cleanPath)) {
+      return <ServiceUnavailable title="Shopping is unavailable" message="Ordering and payment are not connected. No order has been placed." />;
+    }
+    if (cleanPath === '/contact') {
+      return <ServiceUnavailable title="Contact service is unavailable" message="Online enquiries are not connected. No message has been sent." />;
+    }
+    if (cleanPath === '/distributors/apply' || cleanPath === '/distributor/application-status') {
+      return <ServiceUnavailable title="Distributor applications are unavailable" message="Applications and status checks are not connected. No application has been submitted." />;
+    }
+    if (cleanPath === '/screen-map' || cleanPath === '/extensions' || cleanPath.startsWith('/extensions/')) {
+      return <ServiceUnavailable title="Page unavailable" message="This experience is not available in this environment." />;
+    }
+  }
 
   // Experience A & B — Public Website + Ecommerce Storefront
   const publicStatic = PUBLIC_AND_COMMERCE_ROUTES.find((r) => r.path === cleanPath);
@@ -251,18 +380,11 @@ function RouteView() {
 
   // Experience C — Customer Account Portal (SC-022 to SC-028)
   if (cleanPath === '/account/auth') {
-    return (
-      <CustomerPortalLayout>
-        <CustomerAuthPage />
-      </CustomerPortalLayout>
-    );
+    const view = new URLSearchParams(search).get('view');
+    return <AccessPage portal="customer" view={view === 'register' || view === 'verify' ? view : 'signin'} />;
   }
   if (cleanPath === '/account/recover-password') {
-    return (
-      <CustomerPortalLayout>
-        <PasswordRecoveryPage />
-      </CustomerPortalLayout>
-    );
+    return <AccessPage portal="customer" view={new URLSearchParams(search).get('view') === 'reset' ? 'reset' : 'forgot'} />;
   }
   const customerProtectedRoutes: StaticRouteEntry[] = [
     { path: '/account', render: () => <CustomerOverviewPage /> },
@@ -273,8 +395,12 @@ function RouteView() {
   const customerStatic = customerProtectedRoutes.find((r) => r.path === cleanPath);
   const custOrderMatch = matchRoutePattern('/account/orders/:ref', cleanPath);
   if (customerStatic || custOrderMatch) {
+    if (!__NF_DEMO__ || !canAccessCustomerPortal(demoSession)) {
+      return <AccessRedirect portal="customer" destination={cleanPath + search} />;
+    }
     return (
       <CustomerPortalLayout>
+        <DemoPortalNotice />
         <RoleGuard portal="customer" allow={canAccessCustomerPortal(demoSession)}>
           {customerStatic ? (
             customerStatic.render()
@@ -288,11 +414,8 @@ function RouteView() {
 
   // Experience D — Baseline Distributor Centre
   if (cleanPath === '/distributor/auth') {
-    return (
-      <DistributorPortalLayout>
-        <DistributorAuthPage />
-      </DistributorPortalLayout>
-    );
+    const view = new URLSearchParams(search).get('view');
+    return <AccessPage portal="distributor" view={view === 'forgot' || view === 'reset' || view === 'invite' ? view : 'signin'} />;
   }
   if (cleanPath === '/distributor/application-status') {
     return (
@@ -315,8 +438,12 @@ function RouteView() {
   const distOrderMatch = matchRoutePattern('/distributor/orders/:ref', cleanPath);
   const distRefMatch = matchRoutePattern('/distributor/referrals/:id', cleanPath);
   if (distStatic || distOrderMatch || distRefMatch) {
+    if (!__NF_DEMO__ || !canAccessDistributorPortal(demoSession)) {
+      return <AccessRedirect portal="distributor" destination={cleanPath + search} />;
+    }
     return (
       <DistributorPortalLayout>
+        <DemoPortalNotice />
         <RoleGuard portal="distributor" allow={canAccessDistributorPortal(demoSession)}>
           {distStatic ? (
             distStatic.render()
@@ -332,10 +459,15 @@ function RouteView() {
 
   // Experience E — Baseline Business Administration (Role + Duty-Separation Guarded)
   if (cleanPath === '/admin/auth') {
+    const view = new URLSearchParams(search).get('view');
+    return <AccessPage portal="admin" view={view === 'forgot' || view === 'reset' || view === 'invite' ? view : 'signin'} />;
+  }
+  if (cleanPath === '/admin/foundation') {
+    if (!__NF_CONNECTED__) return <AccessPage portal="admin" />;
     return (
-      <AdminPortalLayout>
-        <AdminAuthPage />
-      </AdminPortalLayout>
+      <div className="min-h-screen bg-[#F7F7F3] p-4 sm:p-8">
+        <main className="mx-auto max-w-6xl"><FoundationPanel /></main>
+      </div>
     );
   }
 
@@ -429,8 +561,15 @@ function RouteView() {
   };
 
   if (cleanPath in adminRouteMap) {
+    if (!__NF_DEMO__) {
+      return <AccessPage portal="admin" view="console" />;
+    }
+    if (!canAccessAdminPortal(demoSession)) {
+      return <AccessRedirect portal="admin" destination={cleanPath + search} />;
+    }
     return (
       <AdminPortalLayout>
+        <DemoPortalNotice />
         <RoleGuard portal="admin" allow={canAccessAdminPortal(demoSession)}>
           {adminRouteMap[cleanPath]()}
         </RoleGuard>
@@ -482,9 +621,11 @@ function RouteView() {
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Homepage</span>
           </Button>
-          <Button variant="outline" onClick={() => navigate('/screen-map')}>
-            Open 60-Screen Register
-          </Button>
+          {__NF_DEMO__ && (
+            <Button variant="outline" onClick={() => navigate('/screen-map')}>
+              Open 60-Screen Register
+            </Button>
+          )}
         </div>
       </div>
     </PublicCommerceLayout>
@@ -497,10 +638,18 @@ export default function App() {
       <RouterProvider>
         <AppStateProvider>
           <RouteView />
-          <DemoControlDrawer />
+          {__NF_DEMO__ && <ApplicationDemoControls />}
           <ToastHost />
         </AppStateProvider>
       </RouterProvider>
     </ErrorBoundary>
   );
+}
+
+function ApplicationDemoControls() {
+  const { pathname } = useRouter();
+  if (pathname === '/account/auth' || pathname === '/account/recover-password' ||
+      pathname === '/distributor/auth' || pathname === '/admin/auth' ||
+      (__NF_CONNECTED__ && pathname.startsWith('/admin'))) return null;
+  return <DemoControlDrawer />;
 }

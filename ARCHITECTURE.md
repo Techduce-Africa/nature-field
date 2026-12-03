@@ -1,8 +1,8 @@
-# Nature Field — System Architecture (Implemented vs. Future Backend)
+# Nature Field — Technical Architecture
 
-> **Purpose:** Documents the **verified Stage 2 architecture currently on disk** alongside the **future production backend replacement boundary**.
+> **Purpose:** Records the implemented demo and opt-in connected local architecture, with the boundaries of future production work. The broader product and journey diagrams live in the [Product System and Experience Architecture](./docs/architecture/NATURE_FIELD_SYSTEM_AND_EXPERIENCE_ARCHITECTURE.md).
 >
-> **Last verified:** 2026-11-23
+> **Evidence:** The Stage 2 frontend and subsequent connected-local checks are recorded separately in [QA_REPORT.md](./QA_REPORT.md). This reconciliation did not rerun them.
 
 ---
 
@@ -56,7 +56,7 @@
     │   └── extensions/                 # ExtensionsPages.tsx (Segregated Optional X screens)
     ├── layouts/
     │   ├── PublicCommerceLayout.tsx    # Clean 3-zone storefront header, mobile drawer, footer
-    │   └── PortalLayouts.tsx           # Customer, Distributor, Admin, Extensions portal shells with active persona & Logout
+    │   └── PortalLayouts.tsx           # Shared customer/distributor/admin sidebar and modal drawer; separate extensions layout
     ├── services/
     │   ├── contracts.ts                # IAuthService, ICatalogService, IOrderService, IOnboardingService, ICashbackService, IGovernanceService
     │   ├── demoAuthService.ts          # DemoAuthAdapter (any non-empty credentials, persona switching, zero password persistence)
@@ -132,6 +132,10 @@ When backend APIs and identity infrastructure are introduced:
 
 The first increment of this path is implemented and verified alongside the demo, not replacing it. A modular Express backend (`server/`) runs on Node.js 24 with **PostgreSQL 18**, **Prisma 7** (typed data access, reviewed migration, append-only audit trigger), **Better Auth** (server-derived identity; staff status, role and resource-ownership checks; no public staff registration), **Zod** validation, a REST/OpenAPI contract (`server/openapi.yaml`), correlation IDs, a transactional outbox + worker, and a private filesystem storage adapter behind a `PrivateStorage` interface. It is reached only through the opt-in connected admin surface and is excluded from the default frontend build. Scope is deliberately limited to staff sign-in and account-owned draft labels — no commercial configuration is activated. The remaining adapter swaps in §2 (catalogue, orders, pricing, inventory, cashback, governance, etc.) remain future work on this foundation.
 
+The recorded Windows verification used Node.js `24.16.0`, PostgreSQL `18.7` on `127.0.0.1:55432`, Prisma `7.10.1`, Better Auth `1.7.27` and Zod `4.6.7`, with separate development and test databases. The local Vite proxy routes foundation API requests to loopback Express; it is not a production hosting topology. See [local setup](./README.md#connected-development-slice) and the [API contract](./server/openapi.yaml).
+
+Draft creation, its audit event and the linked outbox row commit in one transaction. The worker only acknowledges internal rows; provider delivery, retry and dead-letter behavior are not verified capabilities. The filesystem adapter is not mounted as an upload/download route. No production KYC vault, hosted deployment, or external integration is established by this slice.
+
 ---
 
 ## 3. Expanded Product Experience Target — Proposed, Not Implemented
@@ -158,4 +162,4 @@ Likely future service contracts include `IBusinessConfigurationService`, product
 
 ### 3.4 Decision and delivery boundary
 
-The backend technology, identity provider, payment/delivery/notification providers, CRM entitlement and data governance controls remain open. No provider, commercial value, KYC rule, role matrix or policy timeline is selected by this target architecture. The proposed new screens and workflow extensions require separate scope approval; optional `X` screens remain isolated.
+The local core stack is approved; production hosting, provider integrations, identity operating policies and data governance remain open in [OPEN_DECISIONS.md](./OPEN_DECISIONS.md). The expanded requirements define necessary journey behavior as well as proposed enhancements; lack of a distinct screen ID is not an optional classification. Use the [requirements classifications](./docs/README.md#requirements-and-ownership) to distinguish necessary behavior, internal improvements and changes requiring approval. Optional `X` screens remain isolated.

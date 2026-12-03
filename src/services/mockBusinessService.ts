@@ -420,15 +420,18 @@ export class LocalStorageMockAdapter
   async resubmitApplicationCorrection(
     state: PersistedBusinessState,
     applicationId: string,
+    distributorId: string,
     payload: { city: string; channelFocus: string; note?: string },
     actor: string
   ): Promise<PersistedBusinessState> {
     await this.runStep();
+    const target = state.applications.find((a) => a.id === applicationId);
+    if (!target || !distributorId || target.distributorAccountId !== distributorId) {
+      throw new Error('Application not found.');
+    }
     if (!payload.city.trim() || !payload.channelFocus.trim()) {
       throw new Error('City and distribution channel clarification are required before resubmitting.');
     }
-    const target = state.applications.find((a) => a.id === applicationId);
-    if (!target) throw new Error('Application not found.');
 
     const cleanNote = payload.note?.trim();
     const nextApps = state.applications.map((a) =>

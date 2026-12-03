@@ -42,7 +42,7 @@ export function getStartingPriceNgn(product: Product): number {
 }
 
 export function isProductAvailable(product: Product): boolean {
-  return product.variants.some((v) => v.inStock && v.stockQty > 0);
+  return product.variants.some((v) => v.inStock);
 }
 
 export function filterAndSortProducts(
@@ -331,6 +331,14 @@ export function scopeDistributorOrders(orders: Order[], distributorId: string): 
   return orders.filter(
     (o) => o.channel === 'distributor_own_purchase' && o.customerId === distributorId
   );
+}
+
+export function scopeDistributorApplications(
+  applications: DistributorApplication[],
+  distributorId: string
+): DistributorApplication[] {
+  if (!distributorId) return [];
+  return applications.filter((application) => application.distributorAccountId === distributorId);
 }
 
 export function scopeDistributorCashback(

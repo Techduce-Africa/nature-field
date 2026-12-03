@@ -40,3 +40,13 @@ The same approval rule applies to `OD-14` through `OD-19`. Earlier entries and o
 | OD-03, OD-12, OD-14, OD-17, OD-18 | Confirm operational handoff and exception owners, acceptable dispatch/delivery evidence, and escalation and resolution authority for each domain. |
 | OD-08, OD-09, OD-14, OD-16 | Confirm report definitions, permitted drill-downs and export fields, audit/retention rules, and whether any detailed distributor or cohort reporting overlaps optional `SC-057`. |
 
+## Production options for review — 2026-11-25
+
+These clarify existing decisions; none is a provider selection or authorisation to connect credentials.
+
+| Existing decisions | Options or boundary | Evidence required before approval |
+|---|---|---|
+| OD-19 — Hosting | DuceHost/Webuzo or Railway | Confirm the reported Node.js/PostgreSQL availability on DuceHost and verify versions, persistent API and worker processes, secret injection, proxy/TLS, limits, backup/restore and total cost for each option. |
+| OD-09, OD-18, OD-19 — Transactional email | DuceHost mail/SMTP or Resend API/SMTP | Verify delivery reachability, verified sender domain, SPF/DKIM/DMARC, limits, bounces, retries and operations ownership. Email is delivery transport, not a repository for private KYC files. |
+| OD-05, OD-16, OD-19 — Private storage and KYC | Provider-neutral storage boundary; private object storage or approved persistent filesystem remain candidates. Any third-party KYC archive requires separate approval. | Verify public/private separation, scoped reads, retention/deletion, encryption, scanning, access audit, legal basis, transfer rules, backup and restore. The local adapter establishes no production selection. |
+

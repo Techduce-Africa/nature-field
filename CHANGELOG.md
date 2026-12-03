@@ -4,6 +4,21 @@ All meaningful implementation, architectural, verification, and documentation ch
 
 ---
 
+## [2026-12-02] — Desktop Homepage Hero
+
+- Made the homepage slider respond to desktop viewport height as well as width, reduced copy padding on shorter screens, and adjusted desktop portrait focal points. Mobile sizing and carousel behavior are unchanged.
+- Added Playwright coverage for the full hero, including both calls to action, at 1440 × 900, 1440 × 768, 1366 × 720, and 1920 × 1080.
+
+---
+
+## [2026-11-25] — Product and Implementation Reconciliation (Documentation Only)
+
+- Integrated the reconciliation pack and story CSV, product system architecture and presentation run sheet; linked them from the documentation index while preserving all incoming sources and historical records.
+- Compared the original Master PRD and working Master Tracker. Corrected the integrated CSV's `SC-044` and `SC-059` scope cells to `B`; all 60 original IDs and the 53 baseline / 7 optional split remain unchanged.
+- Updated the root technical and operational records with evidence boundaries, open alternatives and traceability. Expanded journey requirements are distinct from optional enhancements; WS2 remains Identity and Permissions, with reconciliation as a separate review gate. No code, configuration, provider, deployment or commercial-scope changes.
+
+---
+
 ## [2026-11-24] — Approved Core Stack and PostgreSQL Cutover
 
 - Recorded the approved core stack, replaced the connected foundation's SQLite runtime path with PostgreSQL/Prisma and Better Auth code. No legacy SQLite artefact existed locally, so none was imported.

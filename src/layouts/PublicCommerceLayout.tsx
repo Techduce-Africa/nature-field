@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
-import { Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
 import { useAppState } from '../app/AppStateContext';
 import { useRouter } from '../app/router';
 import { BrandMark } from '../components/BrandMark';
 import { StorageRecoveryNotice } from '../components/shared';
+import { FloatingCart } from '../features/commerce/FloatingCart';
 import { isValidEmail } from '../utils/validation';
+import '../features/commerce/storefront-cart.css';
+
+declare const __NF_DEMO__: boolean;
 
 const PUBLIC_NAV_LINKS = [
   { label: 'Shop', to: '/shop' },
@@ -20,8 +24,25 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSaved, setNewsletterSaved] = useState(false);
+  const closeMenuRef = useRef<HTMLButtonElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const headerBagRef = useRef<HTMLButtonElement>(null);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const showFloatingCart = __NF_DEMO__ && !/^\/checkout(?:\/|$)/.test(pathname);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    closeMenuRef.current?.focus();
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('keydown', handleEscape);
+      menuButtonRef.current?.focus();
+    };
+  }, [mobileMenuOpen]);
 
   const handleNewsletterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,20 +52,21 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
     }
     setNewsletterSaved(true);
     setNewsletterEmail('');
-    pushToast('Newsletter preference recorded (prototype)', 'success');
+    pushToast('Newsletter sign-up is unavailable', 'warning', 'Your email was not saved or sent.');
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFEFA] text-[#252B25]">
+    <div className={`storefront-layout min-h-screen flex flex-col bg-[#FFFEFA] text-[#252B25] pb-[var(--storefront-nav-height)] ${pathname === '/' ? 'public-home-layout' : ''}`}>
       <StorageRecoveryNotice />
 
       <header className="sticky top-0 z-30 border-b border-[#E4E5DC] bg-[#FFFEFA]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3 shrink-0">
+        <div className="mx-auto flex h-[calc(var(--storefront-header-height)-1px)] max-w-7xl items-center justify-between gap-4 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:px-6">
+          <div className="flex items-center gap-3 shrink-0 max-[359px]:gap-1">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-lg p-2 text-[#1D472D] hover:bg-[#F5F1E5] cursor-pointer"
+              className="xl:hidden rounded-lg p-2 text-[#1D472D] hover:bg-[#F5F1E5] cursor-pointer"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
@@ -59,7 +81,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </button>
           </div>
 
-          <nav aria-label="Main storefront navigation" className="hidden lg:flex items-center gap-7">
+          <nav aria-label="Main storefront navigation" className="hidden xl:flex items-center gap-7">
             {PUBLIC_NAV_LINKS.map((link) => {
               const active = pathname.startsWith(link.to);
               return (
@@ -79,12 +101,12 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 max-[359px]:gap-0.5">
             <button
               type="button"
               onClick={() => navigate('/search')}
               aria-label="Search products and guides"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer max-[359px]:w-8"
             >
               <Search className="w-4.5 h-4.5" />
             </button>
@@ -92,7 +114,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               type="button"
               onClick={() => navigate('/account')}
               aria-label="Customer account"
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer max-[359px]:w-8"
             >
               <User className="w-4.5 h-4.5" />
               {demoSession.isAuthenticated && demoSession.role === 'customer' && (
@@ -103,10 +125,11 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               )}
             </button>
             <button
+              ref={headerBagRef}
               type="button"
               onClick={() => navigate('/cart')}
               aria-label={`Shopping bag with ${cartCount} items`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E5DC] bg-[#F5F1E5] px-3 py-2 text-sm font-medium text-[#1D472D] hover:bg-[#EAE3D0] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E5DC] bg-[#F5F1E5] px-3 py-2 text-sm font-medium text-[#1D472D] hover:bg-[#EAE3D0] cursor-pointer max-[359px]:px-2"
             >
               <ShoppingBag className="w-4 h-4" />
               <span className="tabular-nums font-mono">{cartCount}</span>
@@ -116,15 +139,16 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
       </header>
 
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex xl:hidden" role="dialog" aria-modal="true" aria-label="Main navigation">
           <div
             className="fixed inset-0 bg-black/40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFEFA] p-5 shadow-xl">
+          <div className="relative z-10 flex h-full w-full flex-col bg-[#FFFEFA] p-5 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E4E5DC] pb-4">
               <BrandMark size="sm" />
               <button
+                ref={closeMenuRef}
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
@@ -133,7 +157,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="mt-4 flex flex-col gap-1">
+            <nav className="mt-4 flex flex-1 flex-col items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -192,22 +216,72 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               >
                 Business Admin Portal
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  navigate('/screen-map');
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm text-[#252B25] hover:bg-[#F5F1E5]"
-              >
-                60-Screen Register
-              </button>
+              {__NF_DEMO__ && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate('/screen-map');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-[#252B25] hover:bg-[#F5F1E5]"
+                >
+                  60-Screen Register
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
+      {!__NF_DEMO__ && (
+        <p role="status" className="bg-[#F5F1E5] px-4 py-3 text-center text-xs text-[#1D472D]">
+          Product information, prices and availability are illustrative. Online ordering is not available.
+        </p>
+      )}
       <main className="flex-1">{children}</main>
+
+      {showFloatingCart && <FloatingCart key={pathname} headerBag={headerBagRef} />}
+
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-[var(--storefront-nav-height)] grid-cols-4 border-t border-[#E4E5DC] bg-white md:hidden"
+      >
+        {[
+          { label: 'Home', icon: Home, to: '/' },
+          { label: 'Shop', icon: Store, to: '/shop' },
+          { label: 'Cart', icon: ShoppingBag, to: '/cart' },
+          { label: 'Account', icon: User, to: '/account' },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active =
+            item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => navigate(item.to)}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] ${
+                active ? 'font-semibold text-[#285B3B]' : 'text-[#6B6E63]'
+              }`}
+              aria-current={active ? 'page' : undefined}
+            >
+              {item.to === '/cart' ? (
+                <span className="relative">
+                  <Icon className="h-[22px] w-[22px]" />
+                  {cartCount > 0 && (
+                    <span className="absolute -right-2 -top-1 rounded-full bg-[#C34740] px-1 text-[9px] leading-3 text-white">
+                      {cartCount}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <Icon className="h-[22px] w-[22px]" />
+              )}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <footer className="mt-16 bg-[#1D472D] text-[#FFFEFA]">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
@@ -215,12 +289,20 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             <div className="space-y-3">
               <BrandMark inverted />
               <p className="text-xs leading-relaxed text-[#DDE5D5]">
-                New Nature Beauty Cosmetics Ltd. Botanical haircare and natural beauty routines,
-                structured commerce, and partner onboarding platform (Frontend Prototype).
+                Botanical haircare and natural beauty routines for African hair, with considered
+                product discovery and a structured partner journey.
               </p>
               <p className="text-xs text-[#A4B07C]">
-                Lagos Head Office [Address TBC] · hello@naturefield.example
+                19, Wilson Ijiekhuemen Street, Off Oba Ayoka Road, Iba Town, Ojo LGA, Lagos State, Nigeria
               </p>
+              <p className="text-xs leading-relaxed text-[#DDE5D5]">
+                <a className="hover:underline" href="tel:+2348180092300">+234 818 009 2300</a>
+                {' · '}
+                <a className="hover:underline" href="tel:+2348033261542">0803 326 1542</a>
+              </p>
+              <a className="text-xs text-[#DDE5D5] hover:underline" href="mailto:info@naturefield.com.ng">
+                info@naturefield.com.ng
+              </a>
             </div>
 
             <div>
@@ -258,9 +340,14 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
 
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A4B07C]">
-                Portals &amp; Policies
+                Social &amp; Policies
               </h3>
               <ul className="mt-3 space-y-2 text-sm text-[#EDF2EA]">
+                <li>
+                  <a href="https://www.instagram.com/naturefieldproducts/" target="_blank" rel="noreferrer" className="hover:underline">
+                    Instagram
+                  </a>
+                </li>
                 <li>
                   <button type="button" onClick={() => navigate('/distributors')} className="hover:underline cursor-pointer">
                     Distributor Opportunity
@@ -294,9 +381,9 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                 Newsletter
               </h3>
               <p className="mt-3 text-xs leading-relaxed text-[#DDE5D5]">
-                Receive botanical haircare notes and seasonal product updates.
+                Newsletter sign-up is not connected yet. Your email will not be saved or sent.
               </p>
-              <form onSubmit={handleNewsletterSubmit} className="mt-3 flex gap-2">
+              {__NF_DEMO__ ? <form onSubmit={handleNewsletterSubmit} className="mt-3 flex gap-2">
                 <input
                   type="email"
                   value={newsletterEmail}
@@ -311,17 +398,20 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                 >
                   Join
                 </button>
-              </form>
-              {newsletterSaved && (
+              </form> : <p className="mt-3 text-xs text-[#DDE5D5]">Newsletter sign-up is not available yet.</p>}
+              {__NF_DEMO__ && newsletterSaved && (
                 <p className="mt-2 text-xs text-[#A4B07C]">
-                  Subscribed in local demo state.
+                  Sign-up is unavailable. Your email was not saved or sent.
                 </p>
               )}
             </div>
           </div>
 
           <div className="mt-10 flex flex-col gap-3 border-t border-[#2E5D40] pt-6 text-xs text-[#BCC8BA] sm:flex-row sm:items-center sm:justify-between">
-            <p>© 2026 New Nature Beauty Cosmetics Ltd. All rights reserved.</p>
+            <p>© New Nature Beauty Cosmetics Ltd 2021 - 2026 | All Rights Reserved</p>
+            <a href="https://ducehost.com" target="_blank" rel="noreferrer" className="hover:text-white">
+              Site by DuceHost
+            </a>
             <div className="flex flex-wrap items-center gap-4">
               <button type="button" onClick={() => navigate('/policies/shipping')} className="hover:text-white cursor-pointer">
                 Shipping Policy

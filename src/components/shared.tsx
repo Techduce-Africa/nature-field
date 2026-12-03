@@ -17,6 +17,8 @@ import { ActiveRole, CashbackStatus, ChartSeriesPoint, DashboardTriageItem } fro
 import { formatNgn } from '../utils/commerce';
 import { Button, FormField, StatusBadge, inputClassName } from './ui';
 
+declare const __NF_DEMO__: boolean;
+
 // ---------------------------------------------------------------------------
 // ErrorBoundary
 // ---------------------------------------------------------------------------
@@ -60,7 +62,7 @@ export class ErrorBoundary extends React.Component<
               >
                 Return to Storefront
               </Button>
-              <Button
+              {__NF_DEMO__ && <Button
                 variant="outline"
                 onClick={() => {
                   try {
@@ -73,7 +75,7 @@ export class ErrorBoundary extends React.Component<
                 }}
               >
                 Reset Local Demo State
-              </Button>
+              </Button>}
             </div>
           </div>
         </div>
@@ -468,6 +470,19 @@ export function DemoAuthCard({
   portal: 'customer' | 'distributor' | 'admin';
   onSuccess?: () => void;
 }) {
+  if (!__NF_DEMO__) {
+    return <p role="status">Account access is unavailable in this environment.</p>;
+  }
+  return <DemoAuthForm portal={portal} onSuccess={onSuccess} />;
+}
+
+function DemoAuthForm({
+  portal,
+  onSuccess,
+}: {
+  portal: 'customer' | 'distributor' | 'admin';
+  onSuccess?: () => void;
+}) {
   const {
     demoSession,
     distributors,
@@ -808,6 +823,10 @@ export function RoleGuard({
 }) {
   const { demoSession, switchDemoPersona, isBusy } = useAppState();
   const { navigate } = useRouter();
+
+  if (!__NF_DEMO__) {
+    return <p role="status">This experience is unavailable in this environment.</p>;
+  }
 
   if (allow) {
     return <>{children}</>;

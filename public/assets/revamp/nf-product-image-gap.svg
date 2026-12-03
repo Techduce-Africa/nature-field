@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-labelledby="title description">
+  <title id="title">Nature Field product image pending</title>
+  <desc id="description">A neutral botanical placeholder, not a representation of the missing product pack.</desc>
+  <rect width="1200" height="900" fill="#F5F1E5"/>
+  <circle cx="600" cy="410" r="210" fill="#E8F0EB"/>
+  <path d="M600 220 C520 300 510 420 600 520 C690 420 680 300 600 220Z" fill="#285B3B" opacity=".88"/>
+  <path d="M600 520 C520 480 470 520 450 610 C530 610 580 580 600 520Z" fill="#A4B07C"/>
+  <path d="M600 520 C680 480 730 520 750 610 C670 610 620 580 600 520Z" fill="#A4B07C"/>
+  <text x="600" y="700" text-anchor="middle" fill="#1D472D" font-family="Arial, sans-serif" font-size="34" font-weight="700">Official product image pending</text>
+  <text x="600" y="750" text-anchor="middle" fill="#6B6E63" font-family="Arial, sans-serif" font-size="24">Not a representation of the product pack</text>
+</svg>

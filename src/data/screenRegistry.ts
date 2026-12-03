@@ -69,10 +69,10 @@ export const SCREEN_REGISTRY: ScreenDefinition[] = [
     scope: 'B',
     isOptionalExtension: false,
     layoutFamily: 'Programme landing',
-    proposedRoute: '/distributors/how-it-works',
+    proposedRoute: '/distributors#how-it-works',
     primaryRole: 'Public visitor / Distributor applicant',
     requiredBehaviour: 'Application, review, verification, approval, purchases and approved referral/reward explanation',
-    implementationNote: 'Step-by-step onboarding sequence highlighting server-governed verification and three-level reward placeholders.'
+    implementationNote: 'Four-step timeline on the distributor landing page, covering application, review, private verification, and approved account access.'
   },
   {
     id: 'SC-007',

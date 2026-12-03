@@ -1,8 +1,10 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=Poppins:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-heading: "Poppins", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-nf-green: #285B3B;
@@ -30,6 +32,9 @@
   --nf-charcoal: #252B25;
   --nf-muted: #5A6258;
   --nf-terracotta: #C34740;
+  --nf-muted-text: #6B6E63;
+  --nf-info-blue: #2B6CB0;
+  --nf-warning-amber: #B7791F;
 }
 
 @layer base {
@@ -52,6 +57,14 @@
     letter-spacing: -0.02em;
   }
 
+  h1, h2 {
+    line-height: 1.12;
+  }
+
+  p, li, label, input, textarea, select, button {
+    line-height: 1.5;
+  }
+
   :focus-visible {
     outline: 2px solid var(--nf-green);
     outline-offset: 2px;
@@ -69,4 +82,70 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  [data-nf-reveal] {
+    opacity: 1;
+    transform: translateY(0);
+    transition: none !important;
+  }
+}
+
+[data-nf-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-nf-reveal].nf-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.nf-hero-image {
+  transform: scale(1.04);
+  animation: nfHeroImageIn 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-hero-copy {
+  animation: nfHeroCopyIn 900ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-clip-reveal {
+  clip-path: inset(0 100% 0 0);
+  animation: nfClipReveal 1.1s 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-section-wipe {
+  position: relative;
+}
+
+.nf-section-wipe::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #1D472D;
+  transform-origin: left;
+  animation: nfWipe 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  pointer-events: none;
+}
+
+@keyframes nfHeroImageIn {
+  from { transform: scale(1.12); filter: blur(5px); }
+  to { transform: scale(1.04); filter: blur(0); }
+}
+
+@keyframes nfHeroCopyIn {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nfClipReveal {
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes nfWipe {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }

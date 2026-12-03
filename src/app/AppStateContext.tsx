@@ -15,6 +15,8 @@ import {
   BUSINESS_STATE_STORAGE_KEY,
   BUSINESS_STATE_VERSION,
   DEMO_SESSION_STORAGE_KEY,
+  createDefaultDemoSession,
+  createSeedBusinessState,
   loadDemoSession,
   loadPersistedBusinessState,
   savePersistedBusinessState,
@@ -65,6 +67,13 @@ import {
   scopeDistributorTickets,
   updateCartItemQty,
 } from '../utils/commerce';
+
+declare const __NF_DEMO__: boolean;
+
+function requireDemoService<T>(service: T | null): T {
+  if (!service) throw new Error('This service is unavailable in this environment.');
+  return service;
+}
 
 interface AppStateContextValue {
   demoSession: DemoSession;
@@ -228,16 +237,21 @@ interface AppStateContextValue {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
-  const authServiceRef = useRef(new DemoAuthAdapter());
-  const bizServiceRef = useRef(new LocalStorageMockAdapter());
+  const authServiceRef = useRef(__NF_DEMO__ ? new DemoAuthAdapter() : null);
+  const bizServiceRef = useRef(__NF_DEMO__ ? new LocalStorageMockAdapter() : null);
 
-  const [demoSession, setDemoSession] = useState<DemoSession>(() => loadDemoSession());
-  const initialSnapshotRef = useRef(loadPersistedBusinessState());
+  const [demoSession, setDemoSession] = useState<DemoSession>(
+    () => __NF_DEMO__ ? loadDemoSession() : createDefaultDemoSession()
+  );
+  const [initialSnapshot] = useState(() => __NF_DEMO__ ? loadPersistedBusinessState() : {
+    state: { ...createSeedBusinessState(), cart: [] },
+    recoveredFromCorruption: false,
+  });
   const [businessState, setBusinessState] = useState<PersistedBusinessState>(
-    () => initialSnapshotRef.current.state
+    () => initialSnapshot.state
   );
   const [recoveredFromCorruption, setRecoveredFromCorruption] = useState<boolean>(
-    () => initialSnapshotRef.current.recoveredFromCorruption
+    () => initialSnapshot.recoveredFromCorruption
   );
 
   const [isBusy, setIsBusy] = useState(false);
@@ -265,6 +279,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const setSimulateErrorNext = useCallback(
     (flag: boolean) => {
+      if (!bizServiceRef.current) {
+        pushToast('Development controls are unavailable', 'warning');
+        return;
+      }
       bizServiceRef.current.setSimulateNextError(flag);
       setSimulateErrorNextState(flag);
       pushToast(
@@ -288,6 +306,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setIsBusy(true);
       setLastError(null);
       try {
+        if (!__NF_DEMO__) throw new Error('This service is unavailable in this environment. No action was completed.');
         const res = await fn();
         setSimulateErrorNextState(false);
         return res;
@@ -308,7 +327,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Auth methods
   const loginCustomer = useCallback(
     async (identifier: string, password: string) => {
-      const next = await runAsync(() => authServiceRef.current.loginCustomer(identifier, password));
+      const next = await runAsync(() => requireDemoService(authServiceRef.current).loginCustomer(identifier, password));
       if (next) {
         setDemoSession(next);
         pushToast('Signed in to Customer Demo Session', 'success', next.displayName);
@@ -321,13 +340,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const registerCustomer = useCallback(
     async (fullName: string, email: string, phone: string, password: string) => {
       const next = await runAsync(async () => {
-        const session = await authServiceRef.current.registerCustomer(
+        const session = await requireDemoService(authServiceRef.current).registerCustomer(
           fullName,
           email,
           phone,
           password
         );
-        const nextBiz = await bizServiceRef.current.updateCustomerProfile(businessState, {
+        const nextBiz = await requireDemoService(bizServiceRef.current).updateCustomerProfile(businessState, {
           fullName: fullName.trim(),
           email: email.trim(),
           phone: phone.trim() || businessState.profile.phone,
@@ -347,7 +366,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const loginDistributor = useCallback(
     async (identifier: string, password: string, personaDistributorId = 'dist-001') => {
       const next = await runAsync(() =>
-        authServiceRef.current.loginDistributor(identifier, password, personaDistributorId)
+        requireDemoService(authServiceRef.current).loginDistributor(identifier, password, personaDistributorId)
       );
       if (next) {
         setDemoSession(next);
@@ -365,7 +384,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       staffRole: Extract<ActiveRole, 'ops_staff' | 'kyc_reviewer' | 'finance_reviewer' | 'admin'>
     ) => {
       const next = await runAsync(() =>
-        authServiceRef.current.loginStaff(identifier, password, staffRole)
+        requireDemoService(authServiceRef.current).loginStaff(identifier, password, staffRole)
       );
       if (next) {
         setDemoSession(next);
@@ -378,7 +397,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const switchDemoPersona = useCallback(
     async (preset: DemoPersonaPreset) => {
-      const next = await runAsync(() => authServiceRef.current.switchDemoPersona(preset));
+      const next = await runAsync(() => requireDemoService(authServiceRef.current).switchDemoPersona(preset));
       if (next) {
         setDemoSession(next);
         pushToast(
@@ -393,7 +412,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    const next = await runAsync(() => authServiceRef.current.logout());
+    const next = await runAsync(() => requireDemoService(authServiceRef.current).logout());
     if (next) {
       setDemoSession(next);
       pushToast('Signed out of Demo Session', 'info');
@@ -402,17 +421,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   // Cart helpers (synchronous UX + immediate versioned persistence)
   const commitCart = useCallback((nextCart: CartItem[]) => {
+    if (!__NF_DEMO__) {
+      pushToast('Shopping is unavailable', 'warning', 'No items were added or ordered.');
+      return false;
+    }
     setBusinessState((prev) => {
       const next = savePersistedBusinessState({ ...prev, cart: nextCart });
       return next;
     });
-  }, []);
+    return true;
+  }, [pushToast]);
 
   const addToCart = useCallback(
     (productId: string, variantId: string, quantity = 1) => {
       const product = businessState.products.find((p) => p.id === productId);
       const nextCart = addCartItem(businessState.cart, productId, variantId, quantity);
-      commitCart(nextCart);
+      if (!commitCart(nextCart)) return;
       pushToast(
         'Added to shopping bag',
         'success',
@@ -436,7 +460,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         nextCart = addCartItem(nextCart, prod.id, variant.id, item.quantity);
         addedCount += item.quantity;
       }
-      commitCart(nextCart);
+      if (!commitCart(nextCart)) return;
       if (addedCount > 0) {
         pushToast('Items added to bag for reorder', 'success', `${addedCount} unit(s) staged`);
       } else {
@@ -457,7 +481,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const removeFromCart = useCallback(
     (productId: string, variantId: string) => {
       const nextCart = removeCartItem(businessState.cart, productId, variantId);
-      commitCart(nextCart);
+      if (!commitCart(nextCart)) return;
       pushToast('Item removed from bag', 'info');
     },
     [businessState.cart, commitCart, pushToast]
@@ -471,7 +495,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toggleProductPublished = useCallback(
     async (productId: string) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.toggleProductPublished(businessState, productId, actorLabel)
+        requireDemoService(bizServiceRef.current).toggleProductPublished(businessState, productId, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -484,7 +508,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toggleProductStock = useCallback(
     async (productId: string, variantId: string) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.toggleProductStock(businessState, productId, variantId, actorLabel)
+        requireDemoService(bizServiceRef.current).toggleProductStock(businessState, productId, variantId, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -497,7 +521,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateProductVariant = useCallback(
     async (productId: string, variantId: string, newPrice: number, stockQty: number) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.updateProductVariant(
+        requireDemoService(bizServiceRef.current).updateProductVariant(
           businessState,
           productId,
           variantId,
@@ -517,7 +541,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const placeOrder = useCallback(
     async (payload: PlaceOrderInput) => {
       const result = await runAsync(() =>
-        bizServiceRef.current.placeOrder(businessState, payload, demoSession)
+        requireDemoService(bizServiceRef.current).placeOrder(businessState, payload, demoSession)
       );
       if (!result) return null;
       setBusinessState(result.nextState);
@@ -532,7 +556,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateOrderStatus = useCallback(
     async (orderId: string, status: OrderStatus, reason: string, markPaid = false) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.transitionOrderStatus(
+        requireDemoService(bizServiceRef.current).transitionOrderStatus(
           businessState,
           orderId,
           status,
@@ -552,7 +576,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateProfile = useCallback(
     async (patch: Partial<CustomerProfile>) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.updateCustomerProfile(businessState, patch)
+        requireDemoService(bizServiceRef.current).updateCustomerProfile(businessState, patch)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -564,7 +588,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const saveAddress = useCallback(
     async (address: Omit<CustomerAddress, 'id'> & { id?: string }) => {
-      const next = await runAsync(() => bizServiceRef.current.saveAddress(businessState, address));
+      const next = await runAsync(() => requireDemoService(bizServiceRef.current).saveAddress(businessState, address));
       if (!next) return false;
       setBusinessState(next);
       pushToast('Delivery address saved', 'success', address.label);
@@ -575,7 +599,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAddress = useCallback(
     async (id: string) => {
-      const next = await runAsync(() => bizServiceRef.current.deleteAddress(businessState, id));
+      const next = await runAsync(() => requireDemoService(bizServiceRef.current).deleteAddress(businessState, id));
       if (!next) return false;
       setBusinessState(next);
       pushToast('Address removed', 'info');
@@ -586,7 +610,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const setDefaultAddress = useCallback(
     async (id: string) => {
-      const next = await runAsync(() => bizServiceRef.current.setDefaultAddress(businessState, id));
+      const next = await runAsync(() => requireDemoService(bizServiceRef.current).setDefaultAddress(businessState, id));
       if (!next) return false;
       setBusinessState(next);
       pushToast('Default delivery address updated', 'success');
@@ -598,7 +622,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const submitDistributorApplication = useCallback(
     async (input: SubmitApplicationInput) => {
       const res = await runAsync(() =>
-        bizServiceRef.current.submitApplication(businessState, input)
+        requireDemoService(bizServiceRef.current).submitApplication(businessState, input)
       );
       if (!res) return null;
       setBusinessState(res.nextState);
@@ -615,7 +639,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       note: string
     ) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.reviewApplication(businessState, id, decision, note, actorLabel)
+        requireDemoService(bizServiceRef.current).reviewApplication(businessState, id, decision, note, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -628,9 +652,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const resubmitApplicationCorrection = useCallback(
     async (id: string, payload: { city: string; channelFocus: string; note?: string }) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.resubmitApplicationCorrection(
+        requireDemoService(bizServiceRef.current).resubmitApplicationCorrection(
           businessState,
           id,
+          demoSession.activeDistributorId ?? '',
           payload,
           actorLabel
         )
@@ -640,13 +665,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       pushToast('Corrections submitted', 'success', 'Returned to Pending Review');
       return true;
     },
-    [actorLabel, businessState, pushToast, runAsync]
+    [actorLabel, businessState, demoSession.activeDistributorId, pushToast, runAsync]
   );
 
   const updateDistributorStatus = useCallback(
     async (id: string, status: DistributorAccountStatus, reason: string) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.toggleDistributorStatus(businessState, id, status, reason, actorLabel)
+        requireDemoService(bizServiceRef.current).toggleDistributorStatus(businessState, id, status, reason, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -662,7 +687,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       patch: { businessName: string; territory: string; businessPhone?: string; channelNote?: string }
     ) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.updateDistributorProfile(
+        requireDemoService(bizServiceRef.current).updateDistributorProfile(
           businessState,
           distributorId,
           patch,
@@ -685,7 +710,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     ) => {
       const dist = businessState.distributors.find((d) => d.id === distributorId);
       const next = await runAsync(() =>
-        bizServiceRef.current.uploadKycDocument(
+        requireDemoService(bizServiceRef.current).uploadKycDocument(
           businessState,
           distributorId,
           dist?.name ?? 'Distributor Applicant',
@@ -709,7 +734,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       note: string
     ) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.reviewKycRecord(businessState, id, status, note, actorLabel)
+        requireDemoService(bizServiceRef.current).reviewKycRecord(businessState, id, status, note, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -722,7 +747,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateCashbackStatus = useCallback(
     async (id: string, status: CashbackStatus, note: string) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.transitionCashbackEntry(businessState, id, status, note, actorLabel)
+        requireDemoService(bizServiceRef.current).transitionCashbackEntry(businessState, id, status, note, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -741,7 +766,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       message: string
     ) => {
       const res = await runAsync(() =>
-        bizServiceRef.current.submitSupportTicket(
+        requireDemoService(bizServiceRef.current).submitSupportTicket(
           businessState,
           requesterName,
           requesterRole,
@@ -761,7 +786,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const updateCmsPage = useCallback(
     async (cmsId: string, patch: Partial<Pick<CmsPageItem, 'status' | 'contentSummary'>>) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.updateCmsPage(businessState, cmsId, patch, actorLabel)
+        requireDemoService(bizServiceRef.current).updateCmsPage(businessState, cmsId, patch, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -774,7 +799,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const inviteStaffUser = useCallback(
     async (name: string, email: string, role: StaffUser['role'], scopeNote: string) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.inviteStaffUser(businessState, name, email, role, scopeNote, actorLabel)
+        requireDemoService(bizServiceRef.current).inviteStaffUser(businessState, name, email, role, scopeNote, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -787,7 +812,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toggleStaffStatus = useCallback(
     async (id: string, nextStatus: StaffUser['status']) => {
       const next = await runAsync(() =>
-        bizServiceRef.current.toggleStaffUserStatus(businessState, id, nextStatus, actorLabel)
+        requireDemoService(bizServiceRef.current).toggleStaffUserStatus(businessState, id, nextStatus, actorLabel)
       );
       if (!next) return false;
       setBusinessState(next);
@@ -798,7 +823,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetDemoData = useCallback(async () => {
-    const fresh = await runAsync(() => bizServiceRef.current.resetDemoDataset());
+    const fresh = await runAsync(() => requireDemoService(bizServiceRef.current).resetDemoDataset());
     if (fresh) {
       setBusinessState(fresh);
       setRecoveredFromCorruption(false);

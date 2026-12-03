@@ -34,7 +34,14 @@ export function CartPage() {
   const summary = calculateCartSummary(cart, products, 'Courier Delivery (Illustrative)');
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div className="min-h-screen bg-[#F7F7F3] px-0">
+      <section className="border-b border-[#E4E5DC] bg-[#1D472D] px-4 py-12 text-white sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A4B07C]">Your shopping bag</p>
+          <h1 className="mt-3 font-editorial text-4xl font-medium sm:text-5xl">Review your Nature Field routine</h1>
+        </div>
+      </section>
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[{ label: 'Home', to: '/' }, { label: 'Shop', to: '/shop' }, { label: 'Shopping Bag' }]}
         onNavigate={navigate}
@@ -175,6 +182,7 @@ export function CartPage() {
           </aside>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -280,7 +288,17 @@ export function CheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div className="min-h-screen bg-[#F7F7F3]">
+      <section className="border-b border-[#E4E5DC] bg-[#1D472D] px-4 py-12 text-white sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A4B07C]">Checkout preview</p>
+          <h1 className="mt-3 font-editorial text-4xl font-medium sm:text-5xl">Complete your Nature Field routine</h1>
+          <p className="mt-3 max-w-xl text-sm leading-7 text-[#DDE5D5]">
+            Review contact, delivery and simulated payment states. No live payment or order is submitted.
+          </p>
+        </div>
+      </section>
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
           { label: 'Home', to: '/' },
@@ -587,6 +605,7 @@ export function CheckoutPage() {
           </div>
         </aside>
       </form>
+      </div>
     </div>
   );
 }
@@ -644,8 +663,8 @@ export function OrderConfirmationPage({ reference }: { reference: string }) {
               {isPaid
                 ? 'Order Recorded & Simulated Payment Verified'
                 : isPending
-                  ? 'Order Recorded — Awaiting Payment Verification'
-                  : 'Payment Declined — Order Not Fulfilled'}
+                  ? 'Order Recorded, Awaiting Payment Verification'
+                  : 'Payment Declined, Order Not Fulfilled'}
             </h2>
           </div>
           <StatusBadge label={order.paymentStatus} tone={toneForStatus(order.paymentStatus)} />

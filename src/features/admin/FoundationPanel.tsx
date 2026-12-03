@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, FormField, inputClassName } from '../../components/ui';
 import { foundationApi, FoundationApiError } from '../../services/foundationApi';
 import { draftLabelLimit, type FoundationDraft, type FoundationSession } from '../../services/foundationContracts';
+import { useRouter } from '../../app/router';
 
 function errorMessage(error: unknown) {
   if (error instanceof FoundationApiError) {
@@ -11,27 +12,39 @@ function errorMessage(error: unknown) {
 }
 
 export function FoundationPanel() {
+  const { navigate } = useRouter();
   const [session, setSession] = useState<FoundationSession | null>(null);
   const [drafts, setDrafts] = useState<FoundationDraft[]>([]);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const pending = useRef<{ label: string; key: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     async function restore() {
+      let verified = false;
       try {
         const current = await foundationApi.session();
         if (!active) return;
+        verified = true;
         setSession(current);
         if (current.canManageDrafts) {
           const result = await foundationApi.drafts();
           if (active) setDrafts(result.drafts);
         }
       } catch (failure) {
-        if (active && !(failure instanceof FoundationApiError && failure.status === 401)) {
-          setError(errorMessage(failure));
+        if (active) {
+          if (failure instanceof FoundationApiError && failure.status === 401) {
+            navigate(`/admin/auth?next=%2Fadmin%2Ffoundation${verified ? '&reason=expired' : ''}`, true);
+          } else {
+            if (failure instanceof FoundationApiError && failure.status === 403) {
+              setSession(null);
+              setDrafts([]);
+            }
+            setError(errorMessage(failure));
+          }
         }
       } finally {
         if (active) setBusy(false);
@@ -39,7 +52,7 @@ export function FoundationPanel() {
     }
     void restore();
     return () => { active = false; };
-  }, []);
+  }, [attempt, navigate]);
 
   async function run(action: () => Promise<void>, inspectExpiry = true) {
     if (busy) return;
@@ -51,22 +64,15 @@ export function FoundationPanel() {
       if (inspectExpiry && failure instanceof FoundationApiError && failure.status === 401) {
         setSession(null);
         setDrafts([]);
+        navigate('/admin/auth?next=%2Fadmin%2Ffoundation&reason=expired', true);
+        return;
+      }
+      if (failure instanceof FoundationApiError && failure.status === 403) {
+        setSession(null);
+        setDrafts([]);
       }
       setError(errorMessage(failure));
     } finally { setBusy(false); }
-  }
-
-  function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    form.reset();
-    void run(async () => {
-      const current = await foundationApi.signIn(String(values.get('email')), String(values.get('password')));
-      pending.current = null;
-      setSession(current);
-      setDrafts(current.canManageDrafts ? (await foundationApi.drafts()).drafts : []);
-    });
   }
 
   function create(event: FormEvent<HTMLFormElement>) {
@@ -89,15 +95,10 @@ export function FoundationPanel() {
       {error && <p role="alert" className="text-red-800">{error}</p>}
       {busy && <p role="status">Contacting the local backend…</p>}
       {!session ? (
-        <form className="space-y-4" onSubmit={signIn}>
-          <FormField label="Staff email" htmlFor="foundation-email">
-            <input className={inputClassName} id="foundation-email" name="email" type="email" autoComplete="username" required />
-          </FormField>
-          <FormField label="Password" htmlFor="foundation-password">
-            <input className={inputClassName} id="foundation-password" name="password" type="password" autoComplete="current-password" required />
-          </FormField>
-          <Button type="submit" disabled={busy}>Sign in to local backend</Button>
-        </form>
+        error && <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy} onClick={() => { setError(''); setBusy(true); setAttempt(value => value + 1); }}>Retry</Button>
+          <Button type="button" variant="outline" onClick={() => navigate('/admin/auth')}>Return to staff sign in</Button>
+        </div>
       ) : (
         <>
           <p>Signed in as {session.email}</p>
@@ -107,6 +108,7 @@ export function FoundationPanel() {
             setDrafts([]);
             setLabel('');
             pending.current = null;
+            navigate('/admin/auth', true);
           })}>Sign out of local backend</Button>
           {session.canManageDrafts ? (
             <>

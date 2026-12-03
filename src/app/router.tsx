@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 interface RouterContextValue {
   pathname: string;
   search: string;
+  hash: string;
   navigate: (to: string, replace?: boolean) => void;
 }
 
@@ -12,6 +13,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
   const [locationState, setLocationState] = useState(() => ({
     pathname: window.location.pathname || '/',
     search: window.location.search || '',
+    hash: window.location.hash,
   }));
 
   useEffect(() => {
@@ -19,6 +21,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       setLocationState({
         pathname: window.location.pathname || '/',
         search: window.location.search || '',
+        hash: window.location.hash,
       });
     };
     window.addEventListener('popstate', handlePop);
@@ -27,16 +30,18 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
 
   const navigate = useCallback((to: string, replace = false) => {
     const url = new URL(to, window.location.origin);
+    const target = url.pathname + url.search + url.hash;
     if (replace) {
-      window.history.replaceState({}, '', url.pathname + url.search);
+      window.history.replaceState({}, '', target);
     } else {
-      window.history.pushState({}, '', url.pathname + url.search);
+      window.history.pushState({}, '', target);
     }
     setLocationState({
       pathname: url.pathname || '/',
       search: url.search || '',
+      hash: url.hash,
     });
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (!url.hash) window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   return (
@@ -44,6 +49,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       value={{
         pathname: locationState.pathname,
         search: locationState.search,
+        hash: locationState.hash,
         navigate,
       }}
     >

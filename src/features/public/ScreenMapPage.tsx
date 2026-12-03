@@ -8,7 +8,7 @@ import { ScopeFlag } from '../../types';
 const DEMO_ROUTE_OVERRIDES: Record<string, string> = {
   '/learn/:slug': '/learn/moisture-retention-loc-guide',
   '/shop/category/:slug': '/shop/category/Hair%20Shampoo',
-  '/product/:slug': '/product/hair-revitalizing-shampoo',
+  '/product/:slug': '/product/nature-field-12-in-1-scalp-spray',
   '/checkout/confirmation/:ref': '/checkout/confirmation/NF-ORD-2026-1042',
   '/account/orders/:ref': '/account/orders/NF-ORD-2026-1042',
   '/distributor/orders/:ref': '/distributor/orders/NF-DST-2026-2011',
@@ -42,7 +42,7 @@ export function ScreenMapPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
       <PageHeader
-        title="Nature Field — Canonical 60-Screen Inventory & Route Explorer"
+        title="Nature Field: Canonical 60-Screen Inventory and Route Explorer"
         subtitle="PRD v4.2 alignment register showing all 53 Baseline (E/B) screens and 7 segregated Optional Extension (X) screens with 1-click navigation."
       />
 
