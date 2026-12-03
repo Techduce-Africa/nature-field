@@ -45,7 +45,7 @@ State clearly: this connected slice covers staff sign-in and account-owned draft
 
 ### 3. Google AI Studio — discuss the interface (5–8 minutes)
 
-Present the current prototype, with focus on the items below. The repository's [Claude prototype reference](../../public/assets/aistudio/Nature_Field_Complete_Product_UI__1__a3431905.html) is a separate historical input, not evidence of the current AI Studio state.
+For a current walkthrough, present the maintained application, not the retired standalone Claude prototype. Use the items below as review prompts and confirm them against the running application.
 
 - Public navigation: Home, Shop, Haircare Needs, Distributors, About, Learn, Contact.
 - Search, Account and Cart utilities.

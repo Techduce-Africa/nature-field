@@ -18,7 +18,7 @@ Preserve the chain: **source requirement/story → expanded requirement and jour
 
 The [Master Product Requirements (PRD) and 60 Screen Inventory, v4.2](<baseline/NATURE FIELD _ Master Product Requirements (PRD) and 60 Screen Inventory _ v4.2 _ Stage 2 Internal Review.docx>) is an unchanged baseline reference. The original **PM Stage, Client Strategy, Signoff and Evidence Tracker, Working Draft** (`.xlsx`, worksheet `03 PRD STORIES`) was consulted during reconciliation. The [integrated story CSV](reconciliation/Nature_Field_60_Screen_Story_Reconciliation.csv) records the resulting screen/story trace, including the resolved `SC-044` and `SC-059` classifications. Implementation planning does not depend on obtaining another copy of the tracker.
 
-The [Claude prototype](../public/assets/aistudio/Nature_Field_Complete_Product_UI__1__a3431905.html), [prototype audit](../public/assets/aistudio/Nature_Field_Claude_Prototype_Audit_v1_c4a3b12f.md) and [UX/UI design brief](../public/assets/aistudio/Nature_Field_Master_Product_UX_UI_Design_Brief_v1.0_c93d2310.md) remain in the original input pack as product-analysis references, not proof of implementation.
+The [prototype audit](../public/assets/aistudio/Nature_Field_Claude_Prototype_Audit_v1_c4a3b12f.md) and [UX/UI design brief](../public/assets/aistudio/Nature_Field_Master_Product_UX_UI_Design_Brief_v1.0_c93d2310.md) are retained as product-analysis references, not proof of implementation. The standalone prototype and its AI Studio setup instructions are not part of the maintained application.
 
 ## Expanded product definition and reconciliation
 

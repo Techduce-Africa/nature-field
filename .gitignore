@@ -3,7 +3,8 @@ build/
 dist/
 coverage/
 .nf-local/
-.aistudio/
+/.aistudio/
+.tempmediaStorage/
 .antigravity/
 /artifacts/
 .cache/
