@@ -6,9 +6,10 @@
 import React from 'react';
 import { ArrowLeft, Compass } from 'lucide-react';
 import { AppStateProvider, useAppState } from './app/AppStateContext';
-import { matchRoutePattern, RouterProvider, useRouter } from './app/router';
+import { isDeveloperPreview, matchRoutePattern, RouterProvider, useRouter } from './app/router';
 import { DemoControlDrawer } from './components/DemoControlDrawer';
 import { DeveloperPreview } from './features/developer/DeveloperPreview';
+import { findInspectionScreen, previewPersona } from './features/developer/screens';
 import { ConnectedAdminDashboard } from './features/admin/ConnectedAdminDashboard';
 import { ConnectedCustomerAccount } from './features/customer/ConnectedCustomerAccount';
 import { ErrorBoundary, RoleGuard } from './components/shared';
@@ -321,7 +322,8 @@ const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
 
 function RouteView() {
   const { pathname, search, navigate } = useRouter();
-  const { demoSession } = useAppState();
+  const { demoSession, simulation } = useAppState();
+  const demo = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
   usePublicPageMeta(pathname);
   const normalized = pathname.replace(/\/+$/, '') || '/';
   const cleanPath = normalized === '/admin/dashboard' ? '/admin'
@@ -329,7 +331,7 @@ function RouteView() {
     : normalized === '/distributor/dashboard' ? '/distributor'
     : normalized;
 
-  if (!__NF_DEMO__) {
+  if (!demo) {
     if (cleanPath === '/cart' || cleanPath === '/checkout' || matchRoutePattern('/checkout/confirmation/:ref', cleanPath)) {
       return <ServiceUnavailable title="Shopping is unavailable" message="Ordering and payment are not connected. No order has been placed." />;
     }
@@ -394,7 +396,7 @@ function RouteView() {
   if (cleanPath === '/account/recover-password') {
     return <AccessPage portal="customer" view={new URLSearchParams(search).get('view') === 'reset' ? 'reset' : 'forgot'} />;
   }
-  if (__NF_CONNECTED__ && (cleanPath === '/account' || cleanPath === '/account/profile')) {
+  if (__NF_CONNECTED__ && !(__NF_INSPECTOR__ && simulation) && (cleanPath === '/account' || cleanPath === '/account/profile')) {
     return <ConnectedCustomerAccount key={cleanPath} edit={cleanPath === '/account/profile'} />;
   }
   const customerProtectedRoutes: StaticRouteEntry[] = [
@@ -406,7 +408,7 @@ function RouteView() {
   const customerStatic = customerProtectedRoutes.find((r) => r.path === cleanPath);
   const custOrderMatch = matchRoutePattern('/account/orders/:ref', cleanPath);
   if (customerStatic || custOrderMatch) {
-    if (!__NF_DEMO__ || !canAccessCustomerPortal(demoSession)) {
+    if (!demo || !canAccessCustomerPortal(demoSession)) {
       return <AccessRedirect portal="customer" destination={cleanPath + search} />;
     }
     return (
@@ -449,7 +451,7 @@ function RouteView() {
   const distOrderMatch = matchRoutePattern('/distributor/orders/:ref', cleanPath);
   const distRefMatch = matchRoutePattern('/distributor/referrals/:id', cleanPath);
   if (distStatic || distOrderMatch || distRefMatch) {
-    if (!__NF_DEMO__ || !canAccessDistributorPortal(demoSession)) {
+    if (!demo || !canAccessDistributorPortal(demoSession)) {
       return <AccessRedirect portal="distributor" destination={cleanPath + search} />;
     }
     return (
@@ -474,6 +476,8 @@ function RouteView() {
     return <AccessPage portal="admin" view={view === 'forgot' || view === 'reset' || view === 'invite' ? view : 'signin'} />;
   }
   if (cleanPath === '/admin/foundation') {
+    if (__NF_INSPECTOR__ && simulation) return <ServiceUnavailable title="Connected workspace excluded from simulation"
+      message="This workspace uses real staff records. Exit Developer Mode and sign in to use it." />;
     if (!__NF_CONNECTED__) return <AccessPage portal="admin" />;
     return (
       <div className="min-h-screen bg-[#F7F7F3] p-4 sm:p-8">
@@ -481,7 +485,7 @@ function RouteView() {
       </div>
     );
   }
-  if (__NF_CONNECTED__ && cleanPath === '/admin') return <ConnectedAdminDashboard />;
+  if (__NF_CONNECTED__ && !(__NF_INSPECTOR__ && simulation) && cleanPath === '/admin') return <ConnectedAdminDashboard />;
 
   const adminRouteMap: Record<string, () => React.ReactNode> = {
     '/admin': () => <AdminDashboardPage />,
@@ -573,7 +577,7 @@ function RouteView() {
   };
 
   if (cleanPath in adminRouteMap) {
-    if (!__NF_DEMO__) {
+    if (!demo) {
       return <AccessPage portal="admin" view="console" />;
     }
     if (!canAccessAdminPortal(demoSession)) {
@@ -648,14 +652,24 @@ export default function App() {
   return (
     <ErrorBoundary>
       <RouterProvider>
-        <AppStateProvider>
-          <RouteView />
-          {__NF_INSPECTOR__ && <DeveloperPreview />}
-          {__NF_DEMO__ && <ApplicationDemoControls />}
-          <ToastHost />
-        </AppStateProvider>
+        <ApplicationState />
       </RouterProvider>
     </ErrorBoundary>
+  );
+}
+
+function ApplicationState() {
+  const { pathname, search, hash } = useRouter();
+  const preview = __NF_INSPECTOR__ && isDeveloperPreview(search);
+  const initialPersona = __NF_INSPECTOR__ && preview
+    ? previewPersona(findInspectionScreen(pathname.replace(/\/+$/, '') || '/', hash)?.portal) : undefined;
+  return (
+    <AppStateProvider key={preview ? initialPersona ?? 'preview' : 'application'} preview={preview} initialPersona={initialPersona}>
+      <RouteView />
+      {__NF_INSPECTOR__ && preview && <DeveloperPreview />}
+      {__NF_DEMO__ && <ApplicationDemoControls />}
+      <ToastHost />
+    </AppStateProvider>
   );
 }
 

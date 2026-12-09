@@ -1,3 +1,4 @@
+import { isDeveloperPreview } from '../app/router';
 import { foundationPath, type CustomerProfile, type FoundationDraft, type FoundationSession, type StaffDashboard } from './foundationContracts';
 
 export class FoundationApiError extends Error {
@@ -5,6 +6,9 @@ export class FoundationApiError extends Error {
 }
 
 async function request(path: string, method = 'GET', data?: object, key?: string): Promise<unknown> {
+  if (isDeveloperPreview(window.location.search)) {
+    throw new FoundationApiError(403, 'Connected services are disabled in the local simulation.');
+  }
   const headers: Record<string, string> = { 'X-NF-Request': 'foundation' };
   if (data) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;

@@ -1,8 +1,10 @@
 import React, { useId, useState } from 'react';
 import { AlertTriangle, type LucideIcon } from 'lucide-react';
 import type { Order } from '../types';
+import { useAppState } from '../app/AppStateContext';
 
 declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
 
 export type DashboardRange = '7d' | '30d' | '90d';
 
@@ -65,7 +67,8 @@ export function buildOrderTrendPoints(
 }
 
 export function DevelopmentFixtureNotice() {
-  if (!__NF_DEMO__) return null;
+  const { simulation } = useAppState();
+  if (!(__NF_DEMO__ || (__NF_INSPECTOR__ && simulation))) return null;
 
   return (
     <aside

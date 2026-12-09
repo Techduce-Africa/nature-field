@@ -1,7 +1,7 @@
 import { matchRoutePattern } from '../../app/router';
 import { SCREEN_REGISTRY } from '../../data/screenRegistry';
 import { resolveRunnableRoute } from '../../data/screenRoutes';
-import type { ScreenDefinition, ScreenId } from '../../types';
+import type { DemoPersonaPreset, ScreenDefinition, ScreenId } from '../../types';
 
 export const experiences = {
   public: 'Public website',
@@ -10,6 +10,13 @@ export const experiences = {
   distributor: 'Distributor centre',
   admin: 'Admin console',
 } satisfies Record<ScreenDefinition['portal'], string>;
+
+export function previewPersona(portal?: ScreenDefinition['portal']): DemoPersonaPreset | undefined {
+  if (portal === 'customer') return 'customer';
+  if (portal === 'distributor') return 'dist_active';
+  if (portal === 'admin') return 'staff_admin';
+  return undefined;
+}
 
 export const status = {
   connected: 'Implemented and connected',

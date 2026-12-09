@@ -183,3 +183,10 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - TypeScript, the staging build, and **21 unit tests** passed. Applied the additive customer access migration to the dedicated local development and test databases. **4 PostgreSQL integration tests** passed, including subject-scoped customer profile edits, denial after deactivation, staff/customer separation, and owner-scoped staff dashboard counts.
 - Seven staging browser tests passed in the suite run. The eighth (staff journey) initially raced the dashboard-to-workspace reload; it passed in a focused rerun after waiting for the workspace to finish loading before revoking the session. Customer sign-in, profile persistence after reload, and sign-out passed. All **6 production-separation tests** passed.
 - The local customer provisioning command created a disposable test account without printing its password. No Railway deployment was performed.
+
+## 12. Multi-role Developer Mode simulation
+
+- In the integrated browser, opened the actual public homepage, switched into all three fixture-backed dashboards without using credentials, searched for the wholesale product screen, staged cartons and refreshed the cart. Verified that wholesale submission stayed disabled.
+- Injected a customer profile write error, retried successfully, and verified the sample edit after reload. Exiting from the profile returned to normal customer sign-in and removed the launcher.
+- The developer browser suite passed **12 tests** covering all 60 canonical screen targets and three supplementary routes, including the intentionally excluded connected staff workspace. No client errors or connected API requests were observed while traversing the directory. Responsive checks passed at 390, 768 and 1440 px.
+- TypeScript, **21 unit tests**, the staging build, **8 connected staging browser tests** against isolated PostgreSQL, and **6 production-separation browser tests** passed. This is local evidence; no Railway deployment was performed.

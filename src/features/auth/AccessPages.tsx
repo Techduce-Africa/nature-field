@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Leaf } from 'lucide-react';
-import { useRouter } from '../../app/router';
+import { isDeveloperPreview, useRouter } from '../../app/router';
 import { BrandMark } from '../../components/BrandMark';
 import { Button, inputClassName } from '../../components/ui';
 import { foundationApi, FoundationApiError } from '../../services/foundationApi';
@@ -42,16 +42,18 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
   const [message, setMessage] = useState('');
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [checking, setChecking] = useState(portal === 'admin' && view === 'signin' && __NF_CONNECTED__);
+  const preview = isDeveloperPreview(search);
+  const connected = __NF_CONNECTED__ && !preview;
+  const [checking, setChecking] = useState(portal === 'admin' && view === 'signin' && connected);
   const [attempt, setAttempt] = useState(0);
   const params = new URLSearchParams(search);
   const expired = params.get('reason') === 'expired';
   const requested = params.get('next');
   const destination = requested === '/admin' ? '/admin' : '/admin/foundation';
   const unavailableDestination = portal === 'admin' && !!requested && requested !== destination;
-  const available = portal === 'admin' && view === 'signin' && __NF_CONNECTED__;
+  const available = portal === 'admin' && view === 'signin' && connected;
   const staffSignIn = portal === 'admin' && view === 'signin';
-  const customerSignIn = portal === 'customer' && view === 'signin' && __NF_CONNECTED__;
+  const customerSignIn = portal === 'customer' && view === 'signin' && connected;
 
   useEffect(() => {
     if (!available) return;
@@ -117,7 +119,8 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
     : view === 'forgot' ? 'Recover your access'
     : view === 'reset' ? 'Reset your password'
     : portal === 'admin' ? 'Welcome back' : portal === 'distributor' ? 'Partner access' : 'Welcome back';
-  const unavailable = view === 'console' ? 'This administration screen is not connected. Staff can access the dashboard and configuration workspace.'
+  const unavailable = preview ? 'Real account access is disabled in simulation. Use the Developer Mode launcher to open a dashboard with fictional data.'
+    : view === 'console' ? 'This administration screen is not connected. Staff can access the dashboard and configuration workspace.'
     : view === 'invite' ? 'Invitation delivery and account activation are not connected. Completing this form will not activate an account.'
     : view === 'register' ? 'Customer registration is not available yet. No account will be created here.'
     : view === 'verify' ? 'Email verification is not available yet. No verification email has been sent.'

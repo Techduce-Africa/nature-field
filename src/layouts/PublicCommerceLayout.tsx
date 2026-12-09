@@ -9,6 +9,7 @@ import { isValidEmail } from '../utils/validation';
 import '../features/commerce/storefront-cart.css';
 
 declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
 
 const PUBLIC_NAV_LINKS = [
   { label: 'Shop', to: '/shop' },
@@ -20,7 +21,8 @@ const PUBLIC_NAV_LINKS = [
 
 export function PublicCommerceLayout({ children }: { children: React.ReactNode }) {
   const { pathname, navigate } = useRouter();
-  const { cart, demoSession, pushToast } = useAppState();
+  const { cart, demoSession, pushToast, simulation } = useAppState();
+  const demo = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSaved, setNewsletterSaved] = useState(false);
@@ -29,7 +31,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const headerBagRef = useRef<HTMLButtonElement>(null);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const showFloatingCart = __NF_DEMO__ && !/^\/checkout(?:\/|$)/.test(pathname);
+  const showFloatingCart = demo && !/^\/checkout(?:\/|$)/.test(pathname);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -216,7 +218,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               >
                 Business Admin Portal
               </button>
-              {__NF_DEMO__ && (
+              {demo && (
                 <button
                   type="button"
                   onClick={() => {
@@ -233,7 +235,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
         </div>
       )}
 
-      {!__NF_DEMO__ && (
+      {!demo && (
         <p role="status" className="bg-[#F5F1E5] px-4 py-3 text-center text-xs text-[#1D472D]">
           Product information, prices and availability are illustrative. Online ordering is not available.
         </p>
@@ -383,7 +385,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               <p className="mt-3 text-xs leading-relaxed text-[#DDE5D5]">
                 Newsletter sign-up is not connected yet. Your email will not be saved or sent.
               </p>
-              {__NF_DEMO__ ? <form onSubmit={handleNewsletterSubmit} className="mt-3 flex gap-2">
+              {demo ? <form onSubmit={handleNewsletterSubmit} className="mt-3 flex gap-2">
                 <input
                   type="email"
                   value={newsletterEmail}
@@ -399,7 +401,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                   Join
                 </button>
               </form> : <p className="mt-3 text-xs text-[#DDE5D5]">Newsletter sign-up is not available yet.</p>}
-              {__NF_DEMO__ && newsletterSaved && (
+              {demo && newsletterSaved && (
                 <p className="mt-2 text-xs text-[#A4B07C]">
                   Sign-up is unavailable. Your email was not saved or sent.
                 </p>

@@ -120,6 +120,10 @@
 
 ---
 
+### 1.4 Local Developer Mode
+
+Connected Vite serve on loopback can open the existing route tree with a separate fixture-backed application state. The selected route initializes the preview persona; the launcher does not create a real session or grant API privileges. Fixture changes are namespaced in `sessionStorage`, separate from ordinary demo storage and real auth cookies. Connected API calls are blocked in the browser while this mode is active, and the real staff foundation workspace is not mounted. Exiting replaces the preview state with ordinary application state. The preview entry point is disabled in builds, including the Railway staging artifact.
+
 ## 2. Production Replacement Path (Target Backend Transition)
 
 When backend APIs and identity infrastructure are introduced:

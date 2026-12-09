@@ -25,6 +25,8 @@ import {
 } from '../../components/ui';
 import { formatNgn } from '../../utils/commerce';
 
+declare const __NF_INSPECTOR__: boolean;
+
 const CASE_PACK_SIZE = 12;
 const MINIMUM_BULK_CARTONS = 5;
 
@@ -148,7 +150,8 @@ export function WholesaleShopXPage() {
 // SC-032 Wholesale Product (X)
 export function WholesaleProductXPage({ id }: { id: string }) {
   const { navigate } = useRouter();
-  const { products, pushToast } = useAppState();
+  const { products, pushToast, simulation, changePreviewBulkQuantity } = useAppState();
+  const preview = __NF_INSPECTOR__ && simulation;
   const product = products.find((p) => p.id === id);
   const [selectedVariantId, setSelectedVariantId] = useState(product?.variants[0]?.id ?? '');
   const [cartons, setCartons] = useState(5);
@@ -292,7 +295,7 @@ export function WholesaleProductXPage({ id }: { id: string }) {
             </div>
           </div>
 
-          {!moqMet && (
+          {!preview && !moqMet && (
             <div className="flex items-start gap-2 rounded-lg border border-[#F7D89C] bg-[#FEF6E7] p-3 text-xs text-[#7A4606]">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>Minimum order quantity concept is {MINIMUM_BULK_CARTONS} cartons before wholesale submission is unlocked.</span>
@@ -301,9 +304,10 @@ export function WholesaleProductXPage({ id }: { id: string }) {
 
           <div className="flex flex-wrap gap-3">
             <Button
-              disabled={!moqMet}
+              disabled={!preview && !moqMet}
               onClick={() => {
-                pushToast('Case pack added to Bulk Cart concept', 'success', `${cartons} cartons`);
+                if (preview) changePreviewBulkQuantity(product.id, variant.id, cartons);
+                else pushToast('Case pack added to Bulk Cart concept', 'success', `${cartons} cartons`);
                 navigate('/extensions/bulk-cart');
               }}
             >
@@ -323,29 +327,40 @@ export function WholesaleProductXPage({ id }: { id: string }) {
 // SC-033 Bulk Cart (X)
 export function BulkCartXPage() {
   const { navigate } = useRouter();
-  const { products, pushToast } = useAppState();
-  const [lines, setLines] = useState([
+  const { products, pushToast, simulation, previewBulkCart, changePreviewBulkQuantity } = useAppState();
+  const preview = __NF_INSPECTOR__ && simulation;
+  const [conceptLines, setLines] = useState([
     { productId: 'nf-prod-01', cartons: 3 },
     { productId: 'nf-prod-02', cartons: 2 },
   ]);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
+  const lines = preview ? previewBulkCart.map(line => ({
+    productId: line.productId, variantId: line.variantId, cartons: line.quantity,
+  })) : conceptLines.map(line => ({ ...line, variantId: undefined }));
   const totalCartons = lines.reduce((sum, l) => sum + l.cartons, 0);
   const moqMet = totalCartons >= MINIMUM_BULK_CARTONS;
 
-  const detailedLines = lines.map((line) => {
-    const product = products.find((p) => p.id === line.productId) ?? products[0];
-    const unitRetail = product.variants[0]?.illustrativePriceNgn ?? 4500;
-    const cartonCost = getWholesaleUnitRateNgn(unitRetail, totalCartons) * CASE_PACK_SIZE;
-    return {
+  const detailedLines = lines.flatMap((line) => {
+    const product = products.find((p) => p.id === line.productId);
+    const variant = line.variantId ? product?.variants.find(v => v.id === line.variantId) : product?.variants[0];
+    if (!product || !variant) return [];
+    const cartonCost = getWholesaleUnitRateNgn(variant.illustrativePriceNgn, totalCartons) * CASE_PACK_SIZE;
+    return [{
       ...line,
       product,
+      variant,
       cartonCost,
       lineTotal: cartonCost * line.cartons,
-    };
+    }];
   });
 
   const subtotal = detailedLines.reduce((s, l) => s + l.lineTotal, 0);
+  const changeQuantity = (line: typeof detailedLines[number], delta: number) => {
+    if (preview) changePreviewBulkQuantity(line.productId, line.variant.id, delta);
+    else setLines(prev => prev.map(item => item.productId === line.productId
+      ? { ...item, cartons: item.cartons + delta } : item).filter(item => item.cartons > 0));
+  };
 
   return (
     <div className="space-y-6">
@@ -353,14 +368,14 @@ export function BulkCartXPage() {
         screenId="SC-033"
         scope="X"
         title="Bulk Cart & Carton MOQ (Optional Extension)"
-        subtitle="Demonstrates interactive carton-level minimum order validation and server-side wholesale quote staging."
+        subtitle={preview ? 'Tab-local cart. Pack sizes, discounts and totals are illustrative fixtures, not approved wholesale terms.' : 'Demonstrates interactive carton-level minimum order validation and server-side wholesale quote staging.'}
       />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {detailedLines.map((line) => (
             <div
-              key={line.productId}
+              key={line.variant.id}
               className="flex flex-col gap-4 rounded-2xl border border-[#E4E5DC] bg-white p-4 sm:flex-row sm:items-center"
             >
               <img
@@ -370,6 +385,7 @@ export function BulkCartXPage() {
               />
               <div className="flex-1">
                 <p className="font-semibold text-[#1D472D]">{line.product.name}</p>
+                {preview && <p className="text-xs text-[#5A6258]">{line.variant.label}</p>}
                 <p className="text-xs text-[#5A6258]">
                   {CASE_PACK_SIZE} units / carton · {formatNgn(line.cartonCost)} per carton (illustrative)
                 </p>
@@ -378,15 +394,7 @@ export function BulkCartXPage() {
                 <div className="inline-flex items-center rounded-lg border border-[#CFD2C4]">
                   <button
                     type="button"
-                    onClick={() =>
-                      setLines((prev) =>
-                        prev.map((l) =>
-                          l.productId === line.productId
-                            ? { ...l, cartons: Math.max(0, l.cartons - 1) }
-                            : l
-                        ).filter((l) => l.cartons > 0)
-                      )
-                    }
+                    onClick={() => changeQuantity(line, -1)}
                     aria-label={`Remove carton of ${line.product.name}`}
                     className="p-2 hover:bg-[#F5F1E5] cursor-pointer"
                   >
@@ -397,13 +405,7 @@ export function BulkCartXPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      setLines((prev) =>
-                        prev.map((l) =>
-                          l.productId === line.productId ? { ...l, cartons: l.cartons + 1 } : l
-                        )
-                      )
-                    }
+                    onClick={() => changeQuantity(line, 1)}
                     aria-label={`Add carton of ${line.product.name}`}
                     className="p-2 hover:bg-[#F5F1E5] cursor-pointer"
                   >
@@ -437,7 +439,7 @@ export function BulkCartXPage() {
               <span className="font-mono font-semibold tabular-nums">{totalCartons} cartons</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#5A6258]">Required MOQ</span>
+              <span className="text-[#5A6258]">{preview ? 'Illustrative MOQ' : 'Required MOQ'}</span>
               <span className="font-mono">{MINIMUM_BULK_CARTONS} cartons</span>
             </div>
             <div className="flex justify-between border-t border-[#E4E5DC] pt-2 font-semibold text-[#1D472D]">
@@ -446,7 +448,9 @@ export function BulkCartXPage() {
             </div>
           </div>
 
-          {!moqMet ? (
+          {preview ? (
+            <p role="status" className="text-xs text-[#5A6258]">Wholesale submission, payment and stock reservations are disabled. No order will be created.</p>
+          ) : !moqMet ? (
             <div className="rounded-lg border border-[#F7D89C] bg-[#FEF6E7] p-3 text-xs text-[#7A4606]">
               Add {MINIMUM_BULK_CARTONS - totalCartons} more carton(s) to satisfy the proposed {MINIMUM_BULK_CARTONS}-carton MOQ.
             </div>
@@ -459,14 +463,14 @@ export function BulkCartXPage() {
 
           <Button
             className="w-full"
-            disabled={!moqMet || lines.length === 0}
+            disabled={preview || !moqMet || lines.length === 0}
             onClick={() => {
               const ref = `NF-BULK-X-${Math.floor(100 + Math.random() * 899)}`;
               setSubmittedRef(ref);
               pushToast('Concept wholesale request staged', 'success', ref);
             }}
           >
-            Submit Concept Bulk Request
+            {preview ? 'Wholesale submission disabled' : 'Submit Concept Bulk Request'}
           </Button>
 
           {submittedRef && (

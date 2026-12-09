@@ -132,6 +132,10 @@ export class DemoAuthAdapter implements IAuthService {
 
   async switchDemoPersona(preset: DemoPersonaPreset): Promise<DemoSession> {
     await this.simulateLatency();
+    return this.selectDemoPersona(preset);
+  }
+
+  selectDemoPersona(preset: DemoPersonaPreset): DemoSession {
     if (preset === 'public_visitor') {
       return clearDemoSession(this.storage);
     }

@@ -1,7 +1,10 @@
 import { Code2, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { isDeveloperPreview, useRouter } from '../../app/router';
-import { experiences, findInspectionScreen, inspectionScreens, status } from './screens';
+import { useAppState } from '../../app/AppStateContext';
+import { getRoleDisplayLabel } from '../../domain/permissions';
+import type { DemoPersonaPreset } from '../../types';
+import { experiences, findInspectionScreen, inspectionScreens, previewPersona, status } from './screens';
 
 type Experience = keyof typeof experiences;
 const homes: Record<Experience, string> = {
@@ -16,6 +19,7 @@ export function DeveloperPreview() {
 
 function Inspector() {
   const { pathname, search, hash, navigate } = useRouter();
+  const { activeRole, switchDemoPersona, simulateErrorNext, setSimulateErrorNext } = useAppState();
   const launcher = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
@@ -30,7 +34,8 @@ function Inspector() {
     return (experience === 'all' || screen.portal === experience) && keywords.every(word => text.includes(word));
   });
 
-  function go(target: string) {
+  async function go(target: string, persona?: DemoPersonaPreset) {
+    if (persona && !await switchDemoPersona(persona)) return;
     dialog.current?.close();
     navigate(target);
   }
@@ -39,8 +44,8 @@ function Inspector() {
     <>
       <button type="button" ref={launcher} aria-label="Open developer navigation" aria-haspopup="dialog" aria-controls="developer-navigation"
         onClick={() => dialog.current?.showModal()}
-        className="fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] z-40 grid size-11 place-items-center rounded-full bg-[#1D472D] text-white shadow-lg hover:bg-[#285B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]">
-        <Code2 size={19} aria-hidden="true" />
+        className="fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] z-40 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#1D472D] px-3 text-white shadow-lg hover:bg-[#285B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]">
+        <Code2 size={18} aria-hidden="true" /><span className="text-[10px] font-bold uppercase tracking-wide">Simulation</span>
       </button>
       <dialog id="developer-navigation" ref={dialog} aria-labelledby="developer-title"
         onClose={() => launcher.current?.focus({ preventScroll: true })}
@@ -56,17 +61,22 @@ function Inspector() {
             </div>
             <button type="button" className={control} aria-label="Close developer navigation" onClick={() => dialog.current?.close()}><X size={17} aria-hidden="true" /></button>
           </div>
-          <p className="text-xs text-[#5A6258]">Opens the real application. Selecting an experience does not sign you in or grant access.</p>
+          <p className="rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#704607]">
+            <strong>Local simulation · {getRoleDisplayLabel(activeRole)}</strong><br />
+            Fictional records and tab-local changes only. No live accounts, orders, payments or stock changes.
+          </p>
           <div className="flex flex-wrap gap-1.5" aria-label="Switch experience">
             {Object.entries(experiences).map(([key, label]) => (
               <button type="button" key={key} className={control} aria-pressed={experience === key}
-                onClick={() => { if (isExperience(key)) { setExperience(key); setQuery(''); go(homes[key]); } }}>
+                onClick={() => { if (isExperience(key)) { setExperience(key); setQuery(''); void go(homes[key], previewPersona(key) ?? 'public_visitor'); } }}>
                 {label}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={control} onClick={() => go(homes[home])}>Experience home</button>
+            <button type="button" className={control} onClick={() => void go(homes[home], previewPersona(home) ?? 'public_visitor')}>Experience home</button>
+            <button type="button" className={control} aria-pressed={simulateErrorNext}
+              onClick={() => setSimulateErrorNext(!simulateErrorNext)}>Fail next fixture write</button>
             <a className={control} data-exit-developer-preview href={`${window.location.origin}${pathname}${exit.size ? `?${exit}` : ''}${hash}`}>Exit Developer Mode</a>
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -95,7 +105,7 @@ function Inspector() {
                           onClick={event => {
                             if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                               event.preventDefault();
-                              go(screen.target);
+                              void go(screen.target, previewPersona(screen.portal));
                             }
                           }} className={`block rounded-lg px-2 py-1.5 text-sm font-semibold hover:bg-[#F7F7F3] ${screen === current ? 'bg-[#F5F1E5]' : ''}`}>
                           {screen.id.startsWith('SC-') ? `${screen.id} · ` : ''}{screen.name}

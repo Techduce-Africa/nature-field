@@ -7,6 +7,9 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: '.',
   testMatch: 'developer-preview.spec.ts',
+  fullyParallel: true,
+  workers: 2,
+  timeout: 60_000,
   outputDir: '../test-results/developer-preview',
   use: { baseURL, channel: process.env.CI ? undefined : 'chrome' },
   webServer: {

@@ -18,6 +18,7 @@ import { formatNgn } from '../utils/commerce';
 import { Button, FormField, StatusBadge, inputClassName } from './ui';
 
 declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
 
 // ---------------------------------------------------------------------------
 // ErrorBoundary
@@ -821,10 +822,10 @@ export function RoleGuard({
   restrictedMessage?: string;
   children: React.ReactNode;
 }) {
-  const { demoSession, switchDemoPersona, isBusy } = useAppState();
+  const { demoSession, switchDemoPersona, isBusy, simulation } = useAppState();
   const { navigate } = useRouter();
 
-  if (!__NF_DEMO__) {
+  if (!(__NF_DEMO__ || (__NF_INSPECTOR__ && simulation))) {
     return <p role="status">This experience is unavailable in this environment.</p>;
   }
 

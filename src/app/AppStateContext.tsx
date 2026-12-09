@@ -19,6 +19,7 @@ import {
   createSeedBusinessState,
   loadDemoSession,
   loadPersistedBusinessState,
+  resolvePreviewStorage,
   savePersistedBusinessState,
 } from '../services/storage';
 import {
@@ -69,6 +70,7 @@ import {
 } from '../utils/commerce';
 
 declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
 
 function requireDemoService<T>(service: T | null): T {
   if (!service) throw new Error('This service is unavailable in this environment.');
@@ -76,6 +78,7 @@ function requireDemoService<T>(service: T | null): T {
 }
 
 interface AppStateContextValue {
+  simulation: boolean;
   demoSession: DemoSession;
   activeRole: ActiveRole;
   customerSignedIn: boolean;
@@ -112,6 +115,8 @@ interface AppStateContextValue {
   // Persisted business collections
   products: Product[];
   cart: CartItem[];
+  previewBulkCart: CartItem[];
+  changePreviewBulkQuantity: (productId: string, variantId: string, delta: number) => void;
   orders: Order[];
   profile: CustomerProfile;
   addresses: CustomerAddress[];
@@ -236,14 +241,26 @@ interface AppStateContextValue {
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
-export function AppStateProvider({ children }: { children: React.ReactNode }) {
-  const authServiceRef = useRef(__NF_DEMO__ ? new DemoAuthAdapter() : null);
-  const bizServiceRef = useRef(__NF_DEMO__ ? new LocalStorageMockAdapter() : null);
+export function AppStateProvider({ children, preview, initialPersona }: {
+  children: React.ReactNode;
+  preview?: boolean;
+  initialPersona?: DemoPersonaPreset;
+}) {
+  const simulation = __NF_INSPECTOR__ && preview === true;
+  const demoEnabled = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
+  const [storage] = useState(() => __NF_INSPECTOR__ && simulation ? resolvePreviewStorage() : undefined);
+  const [authService] = useState(() => __NF_DEMO__ || (__NF_INSPECTOR__ && simulation) ? new DemoAuthAdapter(storage) : null);
+  const [bizService] = useState(() => __NF_DEMO__ || (__NF_INSPECTOR__ && simulation) ? new LocalStorageMockAdapter(storage) : null);
+  const authServiceRef = useRef(authService);
+  const bizServiceRef = useRef(bizService);
 
   const [demoSession, setDemoSession] = useState<DemoSession>(
-    () => __NF_DEMO__ ? loadDemoSession() : createDefaultDemoSession()
+    () => {
+      if (__NF_INSPECTOR__ && simulation && initialPersona && authService) return authService.selectDemoPersona(initialPersona);
+      return demoEnabled ? loadDemoSession(storage) : createDefaultDemoSession();
+    }
   );
-  const [initialSnapshot] = useState(() => __NF_DEMO__ ? loadPersistedBusinessState() : {
+  const [initialSnapshot] = useState(() => demoEnabled ? loadPersistedBusinessState(storage) : {
     state: { ...createSeedBusinessState(), cart: [] },
     recoveredFromCorruption: false,
   });
@@ -306,7 +323,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setIsBusy(true);
       setLastError(null);
       try {
-        if (!__NF_DEMO__) throw new Error('This service is unavailable in this environment. No action was completed.');
+        if (!demoEnabled) throw new Error('This service is unavailable in this environment. No action was completed.');
         const res = await fn();
         setSimulateErrorNextState(false);
         return res;
@@ -321,7 +338,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setIsBusy(false);
       }
     },
-    [pushToast]
+    [demoEnabled, pushToast]
   );
 
   // Auth methods
@@ -397,6 +414,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const switchDemoPersona = useCallback(
     async (preset: DemoPersonaPreset) => {
+      if (__NF_INSPECTOR__ && simulation && authServiceRef.current) {
+        const next = authServiceRef.current.selectDemoPersona(preset);
+        setDemoSession(next);
+        return next;
+      }
       const next = await runAsync(() => requireDemoService(authServiceRef.current).switchDemoPersona(preset));
       if (next) {
         setDemoSession(next);
@@ -408,7 +430,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
       return next;
     },
-    [pushToast, runAsync]
+    [pushToast, runAsync, simulation]
   );
 
   const logout = useCallback(async () => {
@@ -420,17 +442,37 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [pushToast, runAsync]);
 
   // Cart helpers (synchronous UX + immediate versioned persistence)
+  const changePreviewBulkQuantity = useCallback((productId: string, variantId: string, delta: number) => {
+    if (!(__NF_INSPECTOR__ && simulation && storage)) {
+      pushToast('Preview bulk cart is unavailable', 'warning');
+      return;
+    }
+    if (!Number.isSafeInteger(delta) || !businessState.products.some(product =>
+      product.id === productId && product.variants.some(variant => variant.id === variantId))) {
+      pushToast('Invalid product or carton quantity', 'warning');
+      return;
+    }
+    setBusinessState(prev => {
+      const current = prev.previewBulkCart ?? [];
+      const matches = (line: CartItem) => line.productId === productId && line.variantId === variantId;
+      const quantity = (current.find(matches)?.quantity ?? 0) + delta;
+      const next = current.filter(line => !matches(line));
+      if (quantity > 0) next.push({ productId, variantId, quantity });
+      return savePersistedBusinessState({ ...prev, previewBulkCart: next }, storage);
+    });
+  }, [businessState.products, pushToast, simulation, storage]);
+
   const commitCart = useCallback((nextCart: CartItem[]) => {
-    if (!__NF_DEMO__) {
+    if (!demoEnabled) {
       pushToast('Shopping is unavailable', 'warning', 'No items were added or ordered.');
       return false;
     }
     setBusinessState((prev) => {
-      const next = savePersistedBusinessState({ ...prev, cart: nextCart });
+      const next = savePersistedBusinessState({ ...prev, cart: nextCart }, storage);
       return next;
     });
     return true;
-  }, [pushToast]);
+  }, [demoEnabled, pushToast, storage]);
 
   const addToCart = useCallback(
     (productId: string, variantId: string, quantity = 1) => {
@@ -910,6 +952,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppStateContext.Provider
       value={{
+        simulation,
         demoSession,
         activeRole: demoSession.role,
         customerSignedIn: demoSession.isAuthenticated && demoSession.role === 'customer',
@@ -929,6 +972,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         logout,
         products: businessState.products,
         cart: businessState.cart,
+        previewBulkCart: businessState.previewBulkCart ?? [],
+        changePreviewBulkQuantity,
         orders: businessState.orders,
         profile: businessState.profile,
         addresses: businessState.addresses,

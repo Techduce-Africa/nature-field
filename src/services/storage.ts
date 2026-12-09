@@ -44,10 +44,26 @@ export function resolveBrowserStorage(): StorageLike {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage;
     }
+
   } catch {
     // Fallback gracefully in restricted environments or headless unit tests
   }
   return memoryFallbackStorage;
+}
+
+export function resolvePreviewStorage(): StorageLike {
+  let session: StorageLike;
+  try {
+    session = window.sessionStorage;
+  } catch (error) {
+    console.warn('Preview storage is unavailable; changes will be kept in memory until reload.', error);
+    session = memoryFallbackStorage;
+  }
+  return {
+    getItem: key => session.getItem(`nf.preview.${key}`),
+    setItem: (key, value) => session.setItem(`nf.preview.${key}`, value),
+    removeItem: key => session.removeItem(`nf.preview.${key}`),
+  };
 }
 
 function deepClone<T>(value: T): T {

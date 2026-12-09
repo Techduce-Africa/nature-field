@@ -330,6 +330,7 @@ export interface DemoSession {
 }
 
 export interface PersistedBusinessState {
+  previewBulkCart?: CartItem[];
   version: 2;
   updatedAt: string;
   products: Product[];
