@@ -17,6 +17,7 @@
     "db:seed": "tsx server/main.ts provision",
     "test:backend": "tsx --test server/foundation.test.ts",
     "test:e2e": "playwright test",
+    "test:developer": "playwright test --config e2e/developer-preview.config.ts",
     "test:staging": "playwright test --config e2e/production-foundation.config.ts",
     "build": "vite build",
     "preview": "vite preview",

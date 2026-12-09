@@ -81,6 +81,13 @@ npx --yes tsx --test src/data/screenRegistry.test.ts src/utils/commerce.test.ts
 
 Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud database is needed locally.
 
+The connected development server supports a local-only **Developer Mode**:
+
+- Normal storefront: `http://127.0.0.1:3100/`.
+- Developer inspection: `http://127.0.0.1:3100/?dev=1`. Open the directory to search all 60 canonical screens and the connected access routes. Use the browser device toolbar for mobile, tablet and desktop inspection.
+- Public read-only pages render normally. Protected routes and transactions display a labelled screen summary, not a signed-in session. The selected role is descriptive only. Exit Developer Mode or remove `dev=1` to use the normal application and its access checks.
+- Developer Mode is enabled only by Vite's local connected serve mode. It is not enabled in Vite preview, the Railway staging artifact, or any production build. Run `npm run test:developer` to verify the local mode without interrupting the main preview.
+
 > **Installation options.** If you have administrator rights, use **Option A** (the EDB interactive installer, port 5432). If you do not have admin rights, or the installer is unavailable, use **Option B** (the EDB binary archive as a user-level instance) — this is the method currently provisioned on this machine, listening on **127.0.0.1:55432** because another process already uses 5432. Pick one; the role/database, env, migration and run steps (3–5) are identical apart from the port in `DATABASE_URL`.
 >
 > **Option B (no admin, user-level instance):**

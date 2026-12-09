@@ -8,6 +8,7 @@ import { ArrowLeft, Compass } from 'lucide-react';
 import { AppStateProvider, useAppState } from './app/AppStateContext';
 import { matchRoutePattern, RouterProvider, useRouter } from './app/router';
 import { DemoControlDrawer } from './components/DemoControlDrawer';
+import { DeveloperPreview } from './features/developer/DeveloperPreview';
 import { ErrorBoundary, RoleGuard } from './components/shared';
 import { Button, ToastHost } from './components/ui';
 import {
@@ -96,6 +97,7 @@ import { FoundationPanel } from './features/admin/FoundationPanel';
 
 declare const __NF_CONNECTED__: boolean;
 declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
 
 interface StaticRouteEntry {
   path: string;
@@ -637,7 +639,7 @@ export default function App() {
     <ErrorBoundary>
       <RouterProvider>
         <AppStateProvider>
-          <RouteView />
+          {__NF_INSPECTOR__ ? <DeveloperPreview><RouteView /></DeveloperPreview> : <RouteView />}
           {__NF_DEMO__ && <ApplicationDemoControls />}
           <ToastHost />
         </AppStateProvider>

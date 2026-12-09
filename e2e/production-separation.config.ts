@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: 'production-separation.spec.ts',
   outputDir: '../test-results/production-separation',
-  use: { baseURL, channel: 'chrome' },
+  use: { baseURL, channel: process.env.CI ? undefined : 'chrome' },
   webServer: {
     command: `npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,

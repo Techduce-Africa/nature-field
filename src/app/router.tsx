@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
+declare const __NF_INSPECTOR__: boolean;
+
+export function isDeveloperPreview(search: string) {
+  return __NF_INSPECTOR__ && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
+    new URLSearchParams(search).get('dev') === '1';
+}
+
 interface RouterContextValue {
   pathname: string;
   search: string;
@@ -30,6 +37,10 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
 
   const navigate = useCallback((to: string, replace = false) => {
     const url = new URL(to, window.location.origin);
+    if (__NF_INSPECTOR__ && url.origin === window.location.origin &&
+        isDeveloperPreview(window.location.search) && !url.searchParams.has('dev')) {
+      url.searchParams.set('dev', '1');
+    }
     const target = url.pathname + url.search + url.hash;
     if (replace) {
       window.history.replaceState({}, '', target);

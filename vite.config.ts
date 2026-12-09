@@ -4,13 +4,14 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const demo = command === 'serve' && (mode === 'development' || mode === 'test');
   const connected = !demo;
   return {
     define: {
       __NF_CONNECTED__: JSON.stringify(connected),
       __NF_DEMO__: JSON.stringify(demo),
+      __NF_INSPECTOR__: JSON.stringify(command === 'serve' && !isPreview && mode === 'connected'),
     },
     plugins: [
       react(),

@@ -37,3 +37,5 @@ jobs:
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run test:staging -- staging.spec.ts
+      - run: npm run test:developer
+      - run: npx --no-install playwright test --config e2e/production-separation.config.ts

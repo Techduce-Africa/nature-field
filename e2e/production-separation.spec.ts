@@ -12,6 +12,14 @@ const demoSession = {
   loggedInAt: '2026-01-01T00:00:00.000Z',
 };
 
+test('production cannot activate the local developer inspector', async ({ page }) => {
+  await page.goto('/?dev=1');
+  await expect(page.getByRole('complementary', { name: 'Developer Mode' })).toHaveCount(0);
+  await page.goto('/account/orders?dev=1');
+  await expect(page).toHaveURL(/\/account\/auth\?next=/);
+  await expect(page.getByText('Read-only screen preview')).toHaveCount(0);
+});
+
 test('the production bundle excludes demo authority controls and adapters', async () => {
   const assetDir = path.resolve('dist', 'assets');
   const assets = (await readdir(assetDir)).filter(file => file.endsWith('.js'));
@@ -23,6 +31,7 @@ test('the production bundle excludes demo authority controls and adapters', asyn
     'Switch to Super Admin (Demo)',
     'Demo Mode requires any non-empty',
     'Simulated service communication error triggered',
+    'Local read-only inspection',
   ]) expect(bundle).not.toContain(text);
 });
 

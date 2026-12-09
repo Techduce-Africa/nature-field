@@ -164,3 +164,9 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - Same-origin production artifact and API on loopback: **7 browser tests passed**, including staff sign-in, draft persistence, session revocation, permission denial, direct navigation, and unavailable identity boundaries at 390/768/1440 px. The deployment smoke test also checks that API/asset misses stay 404 and internal source documents are not served.
 - Production separation: **5 browser tests passed** at 390/768/1440 px and verified that forged demo roles cannot enable protected routes or simulated transactions.
 - Better Auth reported that local rate limiting falls back to a shared per-path bucket. Hosted proxy trust, HTTPS cookies, Railway deployment, and provider-backed journeys were not verified.
+
+## 9. Local Developer Mode — 2026-12-09
+
+- `npm run test:developer`: **5 passed**. Covered all registered screen IDs, search, experience filtering, direct dashboard links, refresh, internal navigation, exit, protected shell isolation, keyboard toggle and layout at 390/768/1440 px. Also inspected the live directory in the integrated browser.
+- `npm run lint`, `npm test` (**21 passed**) and `npm run build:staging` passed. The production-separation suite passed **6 tests**, including `?dev=1` remaining inert and absence of inspector content from the production JavaScript.
+- Isolated PostgreSQL migration check passed; the foundation integration suite passed **2 tests**. The live connected API returned HTTP 401 for an unauthenticated session request even with `dev=1`.

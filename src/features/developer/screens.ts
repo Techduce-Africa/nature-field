@@ -1,0 +1,119 @@
+import { matchRoutePattern } from '../../app/router';
+import { SCREEN_REGISTRY } from '../../data/screenRegistry';
+import { resolveRunnableRoute } from '../../data/screenRoutes';
+import type { ScreenDefinition, ScreenId } from '../../types';
+
+export const experiences = {
+  public: 'Public website',
+  commerce: 'E-commerce storefront',
+  customer: 'Customer portal',
+  distributor: 'Distributor centre',
+  admin: 'Admin console',
+} satisfies Record<ScreenDefinition['portal'], string>;
+
+export const status = {
+  connected: 'Implemented and connected',
+  partial: 'Implemented but partially connected',
+  demo: 'UI/demo only',
+  blocked: 'Blocked by dependency or business decision',
+  absent: 'Not implemented',
+} as const;
+
+type Evidence = [keyof typeof status, string];
+const publicRouteIds = new Set<ScreenId>([
+  'SC-001', 'SC-002', 'SC-004', 'SC-005', 'SC-006', 'SC-007', 'SC-009', 'SC-010',
+  'SC-011', 'SC-012', 'SC-013', 'SC-014', 'SC-015', 'SC-016', 'SC-017', 'SC-018',
+]);
+
+function evidence(screen: ScreenDefinition): Evidence {
+  switch (screen.id) {
+    case 'SC-001': case 'SC-002':
+      return ['partial', 'Public content renders; commercial claims, catalogue authority and official corporate copy remain open.'];
+    case 'SC-004': case 'SC-005': case 'SC-006': case 'SC-007': case 'SC-009': case 'SC-010':
+      return ['partial', 'Public content is available. Publishing and related contact or application workflows are not connected.'];
+    case 'SC-003':
+      return ['blocked', 'Online enquiries require an authoritative support service. No message can be submitted.'];
+    case 'SC-008': case 'SC-029': case 'SC-048':
+      return ['blocked', 'Application submission, ownership, review and onboarding are not connected.'];
+    case 'SC-011': case 'SC-012': case 'SC-013': case 'SC-014':
+      return ['blocked', 'The policy draft renders, but approved legal and operational terms are pending.'];
+    case 'SC-015': case 'SC-016': case 'SC-017': case 'SC-018':
+      return ['partial', 'Catalogue browsing uses bundled product data; authoritative catalogue, stock and pricing are not connected.'];
+    case 'SC-019': case 'SC-020': case 'SC-021':
+      return ['blocked', 'Ordering depends on authoritative prices, stock, checkout and payment. Staging does not create orders.'];
+    case 'SC-022': case 'SC-028':
+      return ['blocked', 'Customer sessions, account verification and recovery delivery are not connected.'];
+    case 'SC-031': case 'SC-032': case 'SC-033': case 'SC-050': case 'SC-051':
+      return ['blocked', 'Wholesale eligibility, approved terms, catalogue, stock and order authority are required.'];
+    case 'SC-038': case 'SC-039': case 'SC-053': case 'SC-054':
+      return ['demo', 'No authoritative ledger or approved financial calculations are available here.'];
+    case 'SC-040': case 'SC-055':
+      return ['blocked', 'Verified identities, authorised review, and approved private storage and retention are required.'];
+    case 'SC-060':
+      return ['demo', 'This operations audit screen is demo-only. The separate staff foundation records its own draft audit events.'];
+    default:
+      return ['demo', screen.isOptionalExtension
+        ? 'This optional screen has no connected workflow.'
+        : 'The screen has a demo interface, but no authoritative service for this workflow.'];
+  }
+}
+
+type InspectionScreen = {
+  id: string;
+  name: string;
+  portal: ScreenDefinition['portal'];
+  role: string;
+  route: string;
+  target: string;
+  behaviour: string;
+  visibility: 'Public' | 'Protected' | 'Restricted workflow';
+  showPublicPage: boolean;
+  evidence: Evidence;
+};
+
+export const inspectionScreens: InspectionScreen[] = [
+  ...SCREEN_REGISTRY.map((s): InspectionScreen => ({
+    id: s.id, name: s.name, portal: s.portal, role: s.primaryRole,
+    route: s.proposedRoute, target: resolveRunnableRoute(s.proposedRoute), behaviour: s.requiredBehaviour,
+    visibility: publicRouteIds.has(s.id) ? 'Public' :
+      s.portal === 'admin' || (s.portal === 'distributor' && s.id !== 'SC-029') ||
+      (s.portal === 'customer' && s.id !== 'SC-022' && s.id !== 'SC-028') ? 'Protected' : 'Restricted workflow',
+    showPublicPage: publicRouteIds.has(s.id), evidence: evidence(s),
+  })),
+  {
+    id: 'Partner access', name: 'Partner access', portal: 'distributor', role: 'Distributor applicant',
+    route: '/distributor/auth', target: '/distributor/auth', behaviour: 'Sign-in, invitations and account recovery.',
+    visibility: 'Public', showPublicPage: false, evidence: ['blocked', 'Distributor identity and invitation delivery are not connected.'],
+  },
+  {
+    id: 'Staff access', name: 'Staff access', portal: 'admin', role: 'Staff',
+    route: '/admin/auth', target: '/admin/auth', behaviour: 'Sign in with a provisioned staff account.',
+    visibility: 'Public', showPublicPage: false, evidence: ['partial', 'Staff sessions are connected; invitation and recovery are not.'],
+  },
+  {
+    id: 'Staff foundation', name: 'Connected foundation', portal: 'admin', role: 'Staff / Administrator',
+    route: '/admin/foundation', target: '/admin/foundation', behaviour: 'Server-authorized sessions and account-owned configuration drafts.',
+    visibility: 'Protected', showPublicPage: false, evidence: ['connected', 'The foundation enforces active staff access and admin draft permission. It is not the full admin console.'],
+  },
+];
+
+export function findInspectionScreen(pathname: string, hash: string) {
+  const dashboardAliases: Record<string, string> = {
+    '/admin/dashboard': '/admin',
+    '/customer/dashboard': '/account',
+    '/distributor/dashboard': '/distributor',
+  };
+  pathname = Object.hasOwn(dashboardAliases, pathname) ? dashboardAliases[pathname] : pathname;
+  // A fragment-specific entry takes precedence over the base screen.
+  const exact = inspectionScreens.find(screen => screen.route === pathname + hash);
+  if (exact) return exact;
+  return inspectionScreens.find(screen => {
+    if (screen.route.includes('#')) return false;
+    try {
+      return matchRoutePattern(screen.route, pathname) !== null;
+    } catch (error) {
+      if (error instanceof URIError) return false;
+      throw error;
+    }
+  });
+}
