@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 import { createFoundationApp } from './app';
 import { authConfig, databaseUrl, stagingConfig } from './config';
-import { connectDatabase, postgresVersion } from './db';
+import { checkFoundationSchema, connectDatabase, postgresVersion } from './db';
 import { createIdentity } from './identity';
 import { serveStagingFrontend } from './staging';
 
@@ -45,7 +45,7 @@ async function main() {
   try {
     await db.$connect();
     await postgresVersion(db);
-    await db.$queryRaw`SELECT 1 FROM "StaffAccess", "OutboxEvent" LIMIT 0`;
+    await checkFoundationSchema(db);
   } catch (error) {
     await db.$disconnect();
     throw error;

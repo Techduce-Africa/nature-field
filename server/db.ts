@@ -14,3 +14,11 @@ export async function postgresVersion(db: Database) {
   if (server?.major !== 18) throw new Error('PostgreSQL 18 is required.');
   return server.version;
 }
+
+export async function checkFoundationSchema(db: Pick<Database, '$queryRaw'>) {
+  await db.$queryRaw`
+    SELECT 1
+    FROM "User", "Account", "Session", "Verification", "StaffAccess",
+         "SettingDraft", "AuditEvent", "OutboxEvent"
+    LIMIT 0`;
+}

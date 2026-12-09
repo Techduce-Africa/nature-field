@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler } from 'express';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { z } from 'zod';
-import { postgresVersion, type Database } from './db';
+import { checkFoundationSchema, postgresVersion, type Database } from './db';
 import { listDrafts, saveDraft } from './drafts';
 import { authPath, createIdentity } from './identity';
 import { draftLabelLimit, foundationPath } from '../src/services/foundationContracts';
@@ -51,7 +51,7 @@ export function createFoundationApp(db: Database, origin: string, secret: string
   router.get('/ready', wrap(async (_req, res) => {
     try {
       await postgresVersion(db);
-      await db.$queryRaw`SELECT 1 FROM "StaffAccess", "OutboxEvent" LIMIT 0`;
+      await checkFoundationSchema(db);
       res.json({ status: 'ready' });
     } catch {
       throw new ApiError(503, 'NOT_READY', 'PostgreSQL or the foundation schema is unavailable.');

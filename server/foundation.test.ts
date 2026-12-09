@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import request from 'supertest';
 import { createFoundationApp } from './app';
 import { databaseUrl } from './config';
-import { connectDatabase } from './db';
+import { checkFoundationSchema, connectDatabase } from './db';
 import { createIdentity } from './identity';
 import { foundationPath as path } from '../src/services/foundationContracts';
 
@@ -19,6 +19,20 @@ test('foundation denies unauthenticated writes and reports unavailable PostgreSQ
   await api.post(path + '/drafts').set('X-NF-Request', 'foundation').set('Origin', 'http://localhost:3100').send({}).expect(403);
   await api.post(path + '/auth/sign-up/email').set('X-NF-Request', 'foundation').set('Origin', origin).send({}).expect(404);
   await api.get(path + '/ready').expect(503);
+});
+
+test('foundation readiness rejects a partial database schema', async t => {
+  const url = databaseUrl();
+  assert.equal(decodeURIComponent(new URL(url).pathname), '/nature_field_test', 'Use a dedicated test database.');
+  const db = connectDatabase(url);
+  t.after(() => db.$disconnect());
+  await checkFoundationSchema(db);
+  await db.$transaction(async transaction => {
+    await transaction.$executeRaw`CREATE TEMP TABLE "StaffAccess" (id integer) ON COMMIT DROP`;
+    await transaction.$executeRaw`CREATE TEMP TABLE "OutboxEvent" (id integer) ON COMMIT DROP`;
+    await transaction.$executeRaw`SET LOCAL search_path TO pg_temp`;
+    await assert.rejects(checkFoundationSchema(transaction), /relation .* does not exist/);
+  });
 });
 
 test('PostgreSQL staff permissions, replay, durable audit and session revocation', async t => {

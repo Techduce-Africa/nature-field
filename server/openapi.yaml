@@ -12,7 +12,7 @@ paths:
   /ready:
     get:
       responses:
-        '200': { description: Foundation database is ready }
+        '200': { description: PostgreSQL 18 is reachable and all foundation tables can be read }
         '503': { description: Database or foundation schema unavailable }
   /auth/sign-in/email:
     post:

@@ -170,3 +170,9 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - `npm run test:developer`: **5 passed**. Covered all registered screen IDs, search, experience filtering, direct dashboard links, refresh, internal navigation, exit, protected shell isolation, keyboard toggle and layout at 390/768/1440 px. Also inspected the live directory in the integrated browser.
 - `npm run lint`, `npm test` (**21 passed**) and `npm run build:staging` passed. The production-separation suite passed **6 tests**, including `?dev=1` remaining inert and absence of inspector content from the production JavaScript.
 - Isolated PostgreSQL migration check passed; the foundation integration suite passed **2 tests**. The live connected API returned HTTP 401 for an unauthenticated session request even with `dev=1`.
+
+## 10. Local staging readiness follow-up — 2026-12-09
+
+- Startup and readiness now check all foundation tables, not just staff and outbox. The PostgreSQL integration suite passed **3 tests**, including a transaction-local partial schema that the old two-table probe would have accepted.
+- `npm run lint` and `npm run build:staging` passed. The rebuilt same-origin artifact passed **7 staging browser tests** and **6 production-separation tests**. The local outbox worker was observed polling the development database.
+- No authenticated Railway staging target was available. Railway deployment, hosted HTTPS, proxy behavior and hosted smoke tests remain unverified.

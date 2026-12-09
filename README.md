@@ -166,7 +166,7 @@ Railway **staging** environment with synthetic data.
 | Build command | `npm run build:staging` |
 | Pre-deploy command | `npm run db:migrate` |
 | Start command | `npm run start:staging` |
-| Readiness path | `/api/foundation/v1/ready` |
+| Readiness path | `/api/foundation/v1/ready` (requires PostgreSQL 18 and readable identity, staff, draft, audit and outbox tables) |
 | Runtime variables | `NODE_ENV=production`, `DATABASE_URL` referencing the private PostgreSQL 18 staging service, `BETTER_AUTH_URL` set to the exact public HTTPS origin (no trailing slash), and a unique secret `BETTER_AUTH_SECRET` (at least 32 characters). Railway supplies `PORT`. Do not set `NF_ALLOW_DEV_SEED`. |
 
 Use a private worker service with the same source, Node/build settings and the
