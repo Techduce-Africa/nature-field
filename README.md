@@ -50,10 +50,10 @@ src/
 
 - **Experience A — Public Website (`SC-001`–`SC-014`)**: Brand home with a three-image carousel and collection scroll cue, About with brand story and standards, Contact with a photographic hero and validated enquiry form, FAQs, distributor onboarding timeline and application, learning journal, and policy drafts. Motion respects reduced-motion preferences.
 - **Experience B — Ecommerce (`SC-015`–`SC-021`)**: Illustrative catalogue filtering/sorting, category collections, product detail with SKU variants & tabs, global search, and a shopping bag with a floating mini-cart for editing quantities and reviewing the subtotal. The mini-cart opens the existing checkout and stays out of the checkout flow. Checkout uses simulated payment states (`Success`, `Pending`, `Failed`) and provides order confirmation receipts. Production builds block checkout and ordering.
-- **Experience C — Customer Account (`SC-022`–`SC-028`)**: Standalone sign-in, registration, six-digit verification, recovery and reset forms validate input but disclose that customer identity and delivery are not connected. No account is created, message sent, code verified or password changed. The displayed eight-character password minimum is an interface requirement, not a confirmed backend policy. The account hub, order tracking, profile and address book remain demo workflows.
+- **Experience C — Customer Account (`SC-022`–`SC-028`)**: Connected mode supports sign-in and sign-out for provisioned customers, the account homepage, and persistence of the account holder's display name. Registration, verification, recovery, addresses and orders are not connected. Demo screens remain separate.
 - **Experience D — Baseline Distributor Centre (`SC-029`, `SC-030`, `SC-034`–`SC-040`, `SC-042`, `SC-043`)**: Application status tracking & correction resubmission (`SC-029`), overview (`SC-030`), own purchases, privacy-masked referrals (`SC-036`/`SC-037`), 4-state cashback ledger (`Estimated`, `Pending`, `Approved`, `Reversed` — with no self-withdrawal button), metadata-only KYC upload (`SC-040`), business profile, and support ticketing (`SC-043`).
 - Distributor application and status are local demos, not submissions or authoritative lookups, and are unavailable outside demo development. Distributor sign-in, invitation (`/distributor/auth?view=invite`), recovery and reset forms do not connect to identity or delivery services. Staff invitation (`/admin/auth?view=invite`) and recovery forms are likewise unconnected; provisioned staff sign-in requires the connected foundation.
-- **Experience E — Business Administration (`SC-044`–`SC-049`, `SC-052`–`SC-056`, `SC-058`–`SC-060`)**: Demo KPI dashboard, order queue & status transitions, local catalogue publishing, customer & distributor account directories, application review (`SC-048`), 3-level sponsor tree & anti-cycle checker (`SC-052`), cashback approvals & reversals with maker-checker notes (`SC-054`), restricted KYC review (`SC-055`), sales summaries, CMS editing (`SC-058`), demo roles and a mock audit feed (`SC-060`). These screens are unavailable in production; the separate connected foundation has its own server-authorized draft and audit boundary.
+- **Experience E — Business Administration (`SC-044`–`SC-049`, `SC-052`–`SC-056`, `SC-058`–`SC-060`)**: Connected staff access includes the dashboard at `/admin` and the configuration workspace at `/admin/foundation`. The dashboard only reports authorised, account-owned draft and audit activity. Other business modules still use demo workflows and are unavailable in connected builds.
 - **Segregated Optional Extensions (`X`)**: `SC-031`, `SC-032`, `SC-033`, `SC-041`, `SC-050`, `SC-051`, `SC-057` are isolated under `/extensions/*` and excluded from baseline menus pending formal commercial sign-off.
 
 ## Running Locally (VS Code & Node.js)
@@ -84,8 +84,8 @@ Use Node.js 24 LTS and native Windows PostgreSQL 18; neither Docker nor a cloud 
 The connected development server supports a local-only **Developer Mode**:
 
 - Normal storefront: `http://127.0.0.1:3100/`.
-- Developer inspection: `http://127.0.0.1:3100/?dev=1`. Open the directory to search all 60 canonical screens and the connected access routes. Use the browser device toolbar for mobile, tablet and desktop inspection.
-- Public read-only pages render normally. Protected routes and transactions display a labelled screen summary, not a signed-in session. The selected role is descriptive only. Exit Developer Mode or remove `dev=1` to use the normal application and its access checks.
+- Developer navigation: `http://127.0.0.1:3100/?dev=1`. Open the floating code icon to switch experiences or search all 60 canonical screens and the supplementary access routes.
+- Navigation opens actual application components. Protected pages require real sessions and unavailable workflows stay unavailable. Status and dependency notes are available from each directory result without replacing the page. Exit Developer Mode or remove `dev=1` to hide the launcher.
 - Developer Mode is enabled only by Vite's local connected serve mode. It is not enabled in Vite preview, the Railway staging artifact, or any production build. Run `npm run test:developer` to verify the local mode without interrupting the main preview.
 
 > **Installation options.** If you have administrator rights, use **Option A** (the EDB interactive installer, port 5432). If you do not have admin rights, or the installer is unavailable, use **Option B** (the EDB binary archive as a user-level instance) — this is the method currently provisioned on this machine, listening on **127.0.0.1:55432** because another process already uses 5432. Pick one; the role/database, env, migration and run steps (3–5) are identical apart from the port in `DATABASE_URL`.
@@ -153,11 +153,18 @@ The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\fo
 
 The [REST OpenAPI contract](./server/openapi.yaml) covers the connected foundation. The outbox worker acknowledges only internal audit markers; it does not deliver external events. Private filesystem storage is an unexposed adapter, not a KYC or media endpoint. Before production, deploy a same-origin API/frontend configuration over HTTPS, separate migration and runtime privileges, and approve identity recovery/invitation, MFA and storage operations.
 
-### Railway staging: connected foundation only
+For customer testing, use a disposable `@example.test` address and set the process-local
+`NF_ALLOW_DEV_SEED=true` and `NF_DEV_CUSTOMER_PASSWORD` (20–128 characters), then run
+`npm run db:seed -- customer@example.test customer`. Clear both environment variables
+after provisioning. Sign in at `/account/auth`. The command never prints the customer
+password and only runs against a dedicated loopback development/test database.
+
+### Railway staging: connected workflows only
 
 The staging service serves the production SPA and foundation API on the same
-origin. It does not enable demo transactions, customer/distributor identity,
-checkout, wholesale ordering, or private uploads. Deploy only to an isolated
+origin. It includes the connected staff dashboard and provisioned customer
+account/profile workflow. It does not enable demo transactions, public registration,
+distributor identity, checkout, wholesale ordering, or private uploads. Deploy only to an isolated
 Railway **staging** environment with synthetic data.
 
 | Setting | Web service |
@@ -189,6 +196,6 @@ staff provisioning; the development seed command is intentionally unavailable.
 
 1. **Authoritative Pricing & Totals**: Cart and Checkout display explicit *illustrative* prices and delivery fee placeholders (`₦2,500`). Production checkout must recalculate prices, shipping zones, discounts, and taxes exclusively on the backend.
 2. **Payment Verification**: Demo checkout simulates payment states (`Paid`, `Pending`, `Failed`) for QA testing; production checkout is unavailable and requires server-verified webhook reconciliation before fulfilling orders or accruing cashback.
-3. **Authentication & RBAC**: Demo role switching is limited to local development/test. The connected staff foundation checks server-issued sessions and permissions; customer and distributor identity and other staff capabilities remain unconnected.
+3. **Authentication & RBAC**: Demo role switching is limited to local development/test. Connected staff and provisioned customer routes check server-issued sessions and their respective access records; public customer registration and distributor identity remain unconnected.
 4. **KYC Private Storage**: KYC file fields submit metadata references only (`nin_slip_****.pdf`) to avoid exposing PII in client state. Production must upload to encrypted private object storage with signed time-limited reviewer URLs.
 5. **DuceCRM Sync**: Demo support enquiries (`SC-003`, `SC-043`) persist locally with `Logged (CRM Unverified)`; production enquiry submission is unavailable until an authoritative service is connected.

@@ -20,7 +20,15 @@ async function main() {
       throw new Error('Build the frontend with npm run build:staging before starting staging.');
     }
   }
-  const db = connectDatabase(databaseUrl());
+  const url = databaseUrl();
+  if (command === 'provision' && role === 'customer') {
+    const target = new URL(url);
+    if (!['127.0.0.1', 'localhost'].includes(target.hostname) ||
+        !['/nature_field_dev', '/nature_field_test'].includes(target.pathname)) {
+      throw new Error('Development provisioning for customers requires a dedicated loopback database.');
+    }
+  }
+  const db = connectDatabase(url);
   if (command !== 'serve' && !staging) {
     try {
       if (command === 'check') {
@@ -29,15 +37,23 @@ async function main() {
       }
       if (command !== 'provision' || process.env.NODE_ENV === 'production' ||
         process.env.NF_ALLOW_DEV_SEED !== 'true' || !email?.endsWith('@example.test') ||
-        (role !== 'admin' && role !== 'viewer')) {
+        (role !== 'admin' && role !== 'viewer' && role !== 'customer')) {
         throw new Error('Development provisioning requires NF_ALLOW_DEV_SEED=true and an @example.test email.');
       }
       const { origin, secret } = authConfig();
-      const password = randomBytes(24).toString('base64url');
+      const password = role === 'customer' ? process.env.NF_DEV_CUSTOMER_PASSWORD : randomBytes(24).toString('base64url');
+      if (!password || password.length < 20 || password.length > 128) {
+        throw new Error('Set NF_DEV_CUSTOMER_PASSWORD to a disposable test password of 20–128 characters.');
+      }
       const auth = createIdentity(db, origin, secret);
       const { user } = await auth.api.signUpEmail({ body: { email, password, name: email } });
-      await db.staffAccess.create({ data: { userId: user.id, role, status: 'active' } });
-      console.info(`Local staff password (shown once): ${password}`);
+      if (role === 'customer') {
+        await db.customerAccess.create({ data: { userId: user.id, displayName: 'Development customer', active: true } });
+        console.info('Development customer provisioned.');
+      } else {
+        await db.staffAccess.create({ data: { userId: user.id, role, status: 'active' } });
+        console.info(`Local staff password (shown once): ${password}`);
+      }
     } finally { await db.$disconnect(); }
     return;
   }

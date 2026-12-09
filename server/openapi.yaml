@@ -29,7 +29,7 @@ paths:
                 email: { type: string, format: email }
                 password: { type: string, format: password }
       responses:
-        '200': { description: Better Auth session issued via Set-Cookie }
+        '200': { description: Better Auth session issued via Set-Cookie; access is checked on each protected endpoint }
         '401': { description: Invalid credentials }
         '403': { description: Request denied }
         '429': { description: Rate limit exceeded }
@@ -55,6 +55,54 @@ paths:
                 properties:
                   email: { type: string, format: email }
                   canManageDrafts: { type: boolean }
+        '401': { description: Sign-in required }
+        '403': { description: Active staff permission required }
+  /customer/profile:
+    get:
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200': { description: Email and display name scoped to the active customer session }
+        '401': { description: Sign-in required }
+        '403': { description: Active customer access required }
+    put:
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CommandHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200': { description: Updated email and display name scoped to the active customer session }
+        '400': { description: Invalid profile data }
+        '401': { description: Sign-in required }
+        '403': { description: Active customer access required }
+  /dashboard:
+    get:
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200':
+          description: Active staff identity and, for administrators, activity scoped to their account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, activity]
+                properties:
+                  email: { type: string, format: email }
+                  activity:
+                    type: [object, 'null']
+                    required: [draftCount, auditCount, lastActivityAt]
+                    properties:
+                      draftCount: { type: integer, minimum: 0 }
+                      auditCount: { type: integer, minimum: 0 }
+                      lastActivityAt: { type: [string, 'null'], format: date-time }
         '401': { description: Sign-in required }
         '403': { description: Active staff permission required }
   /drafts:

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { checkFoundationSchema, postgresVersion, type Database } from './db';
 import { listDrafts, saveDraft } from './drafts';
 import { authPath, createIdentity } from './identity';
-import { draftLabelLimit, foundationPath } from '../src/services/foundationContracts';
+import { customerDisplayNameLimit, draftLabelLimit, foundationPath, type StaffDashboard } from '../src/services/foundationContracts';
 
 class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -32,20 +32,27 @@ export function createFoundationApp(db: Database, origin: string, secret: string
     next();
   });
 
-  // Expose only staff sign-in and sign-out; account registration is not public.
+  // Authenticate credentials here; protected endpoints separately authorize each access context.
   const authHandler = toNodeHandler(auth);
   app.post([`${authPath}/sign-in/email`, `${authPath}/sign-out`], wrap((req, res) => authHandler(req, res)));
   router.use(express.json({ limit: '4kb' }));
 
-  async function staff(req: Request, manage = false) {
+  async function sessionUser(req: Request) {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
     if (!session) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.');
-    const access = await db.staffAccess.findUnique({ where: { userId: session.user.id } });
+    return session.user;
+  }
+
+  async function staff(req: Request, manage = false) {
+    const user = await sessionUser(req);
+    const access = await db.staffAccess.findUnique({ where: { userId: user.id } });
     if (!access || access.status !== 'active' || (manage && access.role !== 'admin')) {
       throw new ApiError(403, 'ACCESS_DENIED', 'Active staff permission required.');
     }
-    return { id: session.user.id, email: session.user.email, canManageDrafts: access.role === 'admin' };
+    return { id: user.id, email: user.email, canManageDrafts: access.role === 'admin' };
   }
+
+  const inactiveCustomer = () => new ApiError(403, 'CUSTOMER_ACCESS_DENIED', 'Active customer access is required.');
 
   router.get('/health', (_req, res) => res.json({ status: 'ok' }));
   router.get('/ready', wrap(async (_req, res) => {
@@ -60,6 +67,34 @@ export function createFoundationApp(db: Database, origin: string, secret: string
   router.get('/session', wrap(async (req, res) => {
     const { email, canManageDrafts } = await staff(req);
     res.json({ email, canManageDrafts });
+  }));
+  router.get('/customer/profile', wrap(async (req, res) => {
+    const user = await sessionUser(req);
+    const profile = await db.customerAccess.findUnique({
+      where: { userId: user.id, active: true }, select: { displayName: true },
+    });
+    if (!profile) throw inactiveCustomer();
+    res.json({ email: user.email, displayName: profile.displayName });
+  }));
+  router.put('/customer/profile', wrap(async (req, res) => {
+    const user = await sessionUser(req);
+    const input = z.strictObject({ displayName: z.string().trim().min(1).max(customerDisplayNameLimit) }).safeParse(req.body);
+    if (!input.success) throw new ApiError(400, 'INVALID_CUSTOMER_PROFILE', 'Provide a valid display name.');
+    const updated = await db.customerAccess.updateMany({ where: { userId: user.id, active: true }, data: input.data });
+    if (!updated.count) throw inactiveCustomer();
+    res.json({ email: user.email, displayName: input.data.displayName });
+  }));
+  router.get('/dashboard', wrap(async (req, res) => {
+    const actor = await staff(req);
+    let activity: StaffDashboard['activity'] = null;
+    if (actor.canManageDrafts) {
+      const [draftCount, audit] = await db.$transaction([
+        db.settingDraft.count({ where: { ownerId: actor.id } }),
+        db.auditEvent.aggregate({ where: { actorId: actor.id }, _count: { _all: true }, _max: { occurredAt: true } }),
+      ], { isolationLevel: 'RepeatableRead' });
+      activity = { draftCount, auditCount: audit._count._all, lastActivityAt: audit._max.occurredAt?.toISOString() ?? null };
+    }
+    res.json({ email: actor.email, activity } satisfies StaffDashboard);
   }));
   router.get('/drafts', wrap(async (req, res) => {
     const actor = await staff(req, true);

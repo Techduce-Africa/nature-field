@@ -6,6 +6,7 @@ import { connectDatabase } from '../server/db';
 import { createIdentity } from '../server/identity';
 
 test('connected staff authentication and protected foundation workspace', async ({ page }) => {
+  test.setTimeout(60000);
   const url = databaseUrl();
   expect(decodeURIComponent(new URL(url).pathname)).toBe('/nature_field_test');
   const db = connectDatabase(url);
@@ -40,10 +41,13 @@ test('connected staff authentication and protected foundation workspace', async 
     await expect(page.getByRole('alert').filter({ hasText: 'could not be verified' })).toBeVisible();
     await page.goto('/admin/auth?next=https%3A%2F%2Fexample.com');
     await expect(page.getByText(/requested staff screen is not connected/)).toBeVisible();
+    await page.goto('/admin/dashboard?dev=1');
+    await expect(page).toHaveURL(/\/admin\/auth\?next=%2Fadmin(?:&dev=1)?$/);
     await page.getByLabel('Staff email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page).toHaveURL(/\/admin\/foundation$/);
+    await expect(page).toHaveURL(/\/admin(?:\?dev=1)?$/);
+    await page.getByRole('button', { name: 'Open configuration workspace' }).click();
     const cookie = (await page.context().cookies()).find(item => item.name.includes('session_token'));
     expect(cookie?.httpOnly).toBe(true);
     const leaked = await page.evaluate(({ password, token }) =>
@@ -57,10 +61,18 @@ test('connected staff authentication and protected foundation workspace', async 
     await expect(panel.getByText('Browser verification draft', { exact: true })).toBeVisible();
     await page.reload();
     await expect(panel.getByText('Browser verification draft', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Open staff dashboard' }).click();
+    await expect(page).toHaveURL(/\/admin(?:\?dev=1)?$/);
+    await expect(page.getByRole('heading', { name: 'Operations & Management Dashboard' })).toBeVisible();
+    const recorded = page.getByLabel('Your recorded activity');
+    await expect(recorded.getByText('1', { exact: true })).toHaveCount(2);
+    await page.getByRole('button', { name: 'Open configuration workspace' }).click();
+    const refresh = panel.getByRole('button', { name: 'Refresh drafts' });
+    await expect(refresh).toBeEnabled();
     await page.request.post('/api/foundation/v1/auth/sign-out', {
       headers: { 'X-NF-Request': 'foundation', Origin: origin },
     });
-    await panel.getByRole('button', { name: 'Refresh drafts' }).click();
+    await refresh.click();
     await expect(page).toHaveURL(/reason=expired/);
     await expect(page.getByRole('status').filter({ hasText: 'session has expired' })).toBeVisible();
     await page.getByLabel('Staff email').fill(email);
@@ -68,7 +80,7 @@ test('connected staff authentication and protected foundation workspace', async 
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(panel.getByText(`Signed in as ${email}`)).toBeVisible();
     await panel.getByRole('button', { name: 'Sign out of local backend' }).click();
-    await expect(page).toHaveURL(/\/admin\/auth$/);
+    await expect(page).toHaveURL(/\/admin\/auth(?:\?dev=1)?$/);
     await page.goto('/admin/orders');
     await expect(page.getByRole('heading', { name: 'Console access unavailable' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Orders Management' })).toHaveCount(0);
@@ -93,6 +105,43 @@ test('a forged demo administrator cannot authorize the connected foundation', as
     headers: { 'X-NF-Request': 'foundation', 'Idempotency-Key': randomUUID() },
     data: { label: 'Unauthorized draft' },
   })).status()).toBe(401);
+});
+
+test('a provisioned customer signs in, persists their profile, and signs out', async ({ page }) => {
+  test.setTimeout(120000);
+  // With no trusted proxy the test browsers share the sign-in rate-limit bucket.
+  await page.waitForTimeout(60000);
+  const url = databaseUrl();
+  expect(decodeURIComponent(new URL(url).pathname)).toBe('/nature_field_test');
+  const db = connectDatabase(url);
+  const { origin, secret } = authConfig();
+  const email = `customer-${randomUUID()}@example.test`;
+  const password = randomBytes(24).toString('base64url');
+  let userId: string | undefined;
+  try {
+    const { user } = await createIdentity(db, origin, secret).api.signUpEmail({ body: { email, password, name: 'Browser test' } });
+    userId = user.id;
+    await db.customerAccess.create({ data: { userId, active: true, displayName: 'Initial customer' } });
+    await page.goto('/account/profile');
+    await expect(page).toHaveURL(/\/account\/auth\?next=/);
+    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).toHaveURL(/\/account\/profile$/);
+    await page.getByLabel('Display name').fill('Updated customer');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await expect(page.getByRole('status')).toContainText('Profile saved.');
+    await page.reload();
+    await expect(page.getByLabel('Display name')).toHaveValue('Updated customer');
+    expect((await page.request.get('/api/foundation/v1/dashboard')).status()).toBe(403);
+    await page.getByRole('button', { name: 'Back to account' }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome, Updated customer' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    expect((await page.request.get('/api/foundation/v1/customer/profile')).status()).toBe(401);
+  } finally {
+    if (userId) await db.user.delete({ where: { id: userId } });
+    await db.$disconnect();
+  }
 });
 
 test('staff permission is derived from the connected server, not a demo role', async ({ page }) => {
@@ -149,7 +198,7 @@ for (const width of [390, 768, 1440]) {
   test(`standalone access boundaries at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     for (const [path, heading, notice] of [
-      ['/account/auth', 'Welcome back', 'Customer sign-in is not connected yet.'],
+      ['/account/auth', 'Welcome back', 'Sign in with your existing customer account.'],
       ['/account/auth?view=register', 'Create your account', 'Customer registration is not available yet.'],
       ['/account/auth?view=verify', 'Verify your email', 'No verification email has been sent.'],
       ['/account/recover-password', 'Recover your access', 'No recovery email will be sent.'],
@@ -176,6 +225,6 @@ for (const width of [390, 768, 1440]) {
     await expect(page).toHaveURL(/\/account\/auth\?next=/);
     const next = new URL(page.url()).searchParams.get('next');
     expect(next).toBe('/account/orders?filter=recent');
-    await expect(page.getByText('The requested page requires account access, which is not connected yet.')).toBeVisible();
+    await expect(page.getByText('The requested page is not connected yet. Signing in opens your account instead.')).toBeVisible();
   });
 }

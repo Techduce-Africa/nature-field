@@ -26,7 +26,9 @@ function accessLink(portal: Portal) {
 export function AccessRedirect({ portal, destination }: { portal: Portal; destination: string }) {
   const { navigate } = useRouter();
   useEffect(() => {
-    navigate(`${accessLink(portal)}?next=${encodeURIComponent(destination)}`, true);
+    const next = new URL(destination, window.location.origin);
+    next.searchParams.delete('dev');
+    navigate(`${accessLink(portal)}?next=${encodeURIComponent(next.pathname + next.search + next.hash)}`, true);
   }, [destination, navigate, portal]);
   return <main className="p-8" role="status">Opening account access…</main>;
 }
@@ -45,11 +47,11 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
   const params = new URLSearchParams(search);
   const expired = params.get('reason') === 'expired';
   const requested = params.get('next');
-  // The connected foundation is the only staff workspace currently backed by server authorization.
-  const destination = requested === '/admin/foundation' ? requested : '/admin/foundation';
-  const unavailableDestination = portal === 'admin' && !!requested && requested !== '/admin/foundation';
+  const destination = requested === '/admin' ? '/admin' : '/admin/foundation';
+  const unavailableDestination = portal === 'admin' && !!requested && requested !== destination;
   const available = portal === 'admin' && view === 'signin' && __NF_CONNECTED__;
   const staffSignIn = portal === 'admin' && view === 'signin';
+  const customerSignIn = portal === 'customer' && view === 'signin' && __NF_CONNECTED__;
 
   useEffect(() => {
     if (!available) return;
@@ -115,7 +117,7 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
     : view === 'forgot' ? 'Recover your access'
     : view === 'reset' ? 'Reset your password'
     : portal === 'admin' ? 'Welcome back' : portal === 'distributor' ? 'Partner access' : 'Welcome back';
-  const unavailable = view === 'console' ? 'This administration screen is a demo and is not connected to the staff identity service. The connected foundation workspace is the only server-authorized staff workspace available.'
+  const unavailable = view === 'console' ? 'This administration screen is not connected. Staff can access the dashboard and configuration workspace.'
     : view === 'invite' ? 'Invitation delivery and account activation are not connected. Completing this form will not activate an account.'
     : view === 'register' ? 'Customer registration is not available yet. No account will be created here.'
     : view === 'verify' ? 'Email verification is not available yet. No verification email has been sent.'
@@ -158,14 +160,18 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#6F734B]">{portalNames[portal]}</p>
             <h1 className="font-editorial text-3xl font-semibold text-[#1D472D] sm:text-4xl">{title}</h1>
             <p className="mt-3 text-sm leading-6 text-[#5A6258]">
-              {available ? 'Sign in with your provisioned staff account to access the connected foundation.' : unavailable}
+              {available ? 'Sign in with your provisioned staff account to access the connected staff workspace.'
+                : customerSignIn ? 'Sign in with your existing customer account. Registration is not available yet.' : unavailable}
             </p>
-            {requested && portal !== 'admin' && <p className="mt-3 text-xs text-[#5A6258]">The requested page requires account access, which is not connected yet.</p>}
+            {requested && portal !== 'admin' && (!customerSignIn || !['/account', '/account/profile'].includes(requested)) &&
+              <p className="mt-3 text-xs text-[#5A6258]">{customerSignIn
+                ? 'The requested page is not connected yet. Signing in opens your account instead.'
+                : 'The requested page requires account access, which is not connected yet.'}</p>}
             {unavailableDestination && <p role="status" className="mt-4 rounded-xl bg-[#FEF6E7] p-3 text-sm text-[#704607]">The requested staff screen is not connected. Signing in opens the connected foundation workspace instead.</p>}
             {expired && staffSignIn && <p role="status" className="mt-5 rounded-xl bg-[#FEF6E7] p-3 text-sm text-[#704607]">Your session has expired or ended. Sign in again to continue.</p>}
             {message && <p role="alert" className="mt-5 rounded-xl bg-[#FDF0EF] p-3 text-sm text-[#A32A24]">{message}</p>}
             {portal === 'customer' && view !== 'console' && view !== 'invite' && <CustomerAccessForm key={view} view={view}
-              requested={requested} expired={expired} destinationEmail={params.get('email')} />}
+              requested={requested} expired={expired} destinationEmail={params.get('email')} connected={customerSignIn} />}
             {portal !== 'customer' && view !== 'console' && (portal === 'distributor' || view !== 'signin') &&
               (view === 'signin' || view === 'invite' || view === 'forgot' || view === 'reset') &&
               <PartnerAccessForm key={`${portal}-${view}`} portal={portal} view={view} expired={expired} />}

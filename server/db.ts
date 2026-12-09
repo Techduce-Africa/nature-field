@@ -18,7 +18,7 @@ export async function postgresVersion(db: Database) {
 export async function checkFoundationSchema(db: Pick<Database, '$queryRaw'>) {
   await db.$queryRaw`
     SELECT 1
-    FROM "User", "Account", "Session", "Verification", "StaffAccess",
+    FROM "User", "Account", "Session", "Verification", "StaffAccess", "CustomerAccess",
          "SettingDraft", "AuditEvent", "OutboxEvent"
     LIMIT 0`;
 }

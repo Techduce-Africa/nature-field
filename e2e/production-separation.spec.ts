@@ -14,7 +14,7 @@ const demoSession = {
 
 test('production cannot activate the local developer inspector', async ({ page }) => {
   await page.goto('/?dev=1');
-  await expect(page.getByRole('complementary', { name: 'Developer Mode' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open developer navigation' })).toHaveCount(0);
   await page.goto('/account/orders?dev=1');
   await expect(page).toHaveURL(/\/account\/auth\?next=/);
   await expect(page.getByText('Read-only screen preview')).toHaveCount(0);
@@ -31,7 +31,7 @@ test('the production bundle excludes demo authority controls and adapters', asyn
     'Switch to Super Admin (Demo)',
     'Demo Mode requires any non-empty',
     'Simulated service communication error triggered',
-    'Local read-only inspection',
+    'Open developer navigation',
   ]) expect(bundle).not.toContain(text);
 });
 
@@ -105,7 +105,7 @@ test('forged demo roles cannot enter protected routes or submit simulated transa
     await expect(page.getByRole('navigation')).toHaveCount(0);
   }
 
-  for (const route of ['/admin', '/admin/orders', '/admin/users-roles', '/admin/kyc-review']) {
+  for (const route of ['/admin/orders', '/admin/users-roles', '/admin/kyc-review']) {
     await page.goto(route);
     await expect(page.getByRole('heading', { name: 'Console access unavailable' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Super Admin|Demo Controls/i })).toHaveCount(0);

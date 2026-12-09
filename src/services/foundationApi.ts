@@ -1,4 +1,4 @@
-import { foundationPath, type FoundationDraft, type FoundationSession } from './foundationContracts';
+import { foundationPath, type CustomerProfile, type FoundationDraft, type FoundationSession, type StaffDashboard } from './foundationContracts';
 
 export class FoundationApiError extends Error {
   constructor(readonly status: number, message: string, readonly correlationId?: string) { super(message); }
@@ -36,12 +36,42 @@ async function sessionResponse(response: Promise<unknown>): Promise<FoundationSe
   return { email: value.email, canManageDrafts: value.canManageDrafts };
 }
 
+async function customerProfileResponse(response: Promise<unknown>): Promise<CustomerProfile> {
+  const value = await response;
+  if (!isRecord(value) || typeof value.email !== 'string' || typeof value.displayName !== 'string') {
+    throw new FoundationApiError(502, 'Invalid profile response from the customer service.');
+  }
+  return { email: value.email, displayName: value.displayName };
+}
+
 export const foundationApi = {
   session: () => sessionResponse(request('/session')),
+  async dashboard(): Promise<StaffDashboard> {
+    const value = await request('/dashboard');
+    if (isRecord(value) && typeof value.email === 'string') {
+      const { activity } = value;
+      if (activity === null) return { email: value.email, activity };
+      if (isRecord(activity) && typeof activity.draftCount === 'number' && Number.isSafeInteger(activity.draftCount) &&
+          activity.draftCount >= 0 && typeof activity.auditCount === 'number' && Number.isSafeInteger(activity.auditCount) &&
+          activity.auditCount >= 0 && (activity.lastActivityAt === null ||
+            (typeof activity.lastActivityAt === 'string' && Number.isFinite(Date.parse(activity.lastActivityAt))))) {
+        return { email: value.email, activity: { draftCount: activity.draftCount, auditCount: activity.auditCount,
+          lastActivityAt: activity.lastActivityAt } };
+      }
+    }
+    throw new FoundationApiError(502, 'Invalid dashboard response from the staff service.');
+  },
   async signIn(email: string, password: string) {
     await request('/auth/sign-in/email', 'POST', { email, password });
     return sessionResponse(request('/session'));
   },
+  async signInCustomer(email: string, password: string) {
+    await request('/auth/sign-in/email', 'POST', { email, password });
+    return customerProfileResponse(request('/customer/profile'));
+  },
+  customerProfile: () => customerProfileResponse(request('/customer/profile')),
+  updateCustomerProfile: (displayName: string) =>
+    customerProfileResponse(request('/customer/profile', 'PUT', { displayName })),
   signOut: () => request('/auth/sign-out', 'POST', {}),
   async drafts() {
     const value = await request('/drafts');

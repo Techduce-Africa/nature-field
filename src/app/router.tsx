@@ -55,6 +55,23 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     if (!url.hash) window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  useEffect(() => {
+    if (!__NF_INSPECTOR__ || !isDeveloperPreview(locationState.search)) return;
+    const preservePreview = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          !(event.target instanceof Element)) return;
+      const link = event.target.closest('a[href]');
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download') ||
+          link.hasAttribute('data-exit-developer-preview') || link.origin !== window.location.origin ||
+          link.getAttribute('href')?.startsWith('#') || link.pathname.startsWith('/api/') ||
+          link.pathname.split('/').at(-1)?.includes('.')) return;
+      event.preventDefault();
+      navigate(link.href);
+    };
+    document.addEventListener('click', preservePreview);
+    return () => document.removeEventListener('click', preservePreview);
+  }, [locationState.search, navigate]);
+
   return (
     <RouterContext.Provider
       value={{

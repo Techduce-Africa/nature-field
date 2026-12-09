@@ -9,6 +9,8 @@ import { AppStateProvider, useAppState } from './app/AppStateContext';
 import { matchRoutePattern, RouterProvider, useRouter } from './app/router';
 import { DemoControlDrawer } from './components/DemoControlDrawer';
 import { DeveloperPreview } from './features/developer/DeveloperPreview';
+import { ConnectedAdminDashboard } from './features/admin/ConnectedAdminDashboard';
+import { ConnectedCustomerAccount } from './features/customer/ConnectedCustomerAccount';
 import { ErrorBoundary, RoleGuard } from './components/shared';
 import { Button, ToastHost } from './components/ui';
 import {
@@ -321,7 +323,11 @@ function RouteView() {
   const { pathname, search, navigate } = useRouter();
   const { demoSession } = useAppState();
   usePublicPageMeta(pathname);
-  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  const cleanPath = normalized === '/admin/dashboard' ? '/admin'
+    : normalized === '/customer/dashboard' ? '/account'
+    : normalized === '/distributor/dashboard' ? '/distributor'
+    : normalized;
 
   if (!__NF_DEMO__) {
     if (cleanPath === '/cart' || cleanPath === '/checkout' || matchRoutePattern('/checkout/confirmation/:ref', cleanPath)) {
@@ -387,6 +393,9 @@ function RouteView() {
   }
   if (cleanPath === '/account/recover-password') {
     return <AccessPage portal="customer" view={new URLSearchParams(search).get('view') === 'reset' ? 'reset' : 'forgot'} />;
+  }
+  if (__NF_CONNECTED__ && (cleanPath === '/account' || cleanPath === '/account/profile')) {
+    return <ConnectedCustomerAccount key={cleanPath} edit={cleanPath === '/account/profile'} />;
   }
   const customerProtectedRoutes: StaticRouteEntry[] = [
     { path: '/account', render: () => <CustomerOverviewPage /> },
@@ -472,6 +481,7 @@ function RouteView() {
       </div>
     );
   }
+  if (__NF_CONNECTED__ && cleanPath === '/admin') return <ConnectedAdminDashboard />;
 
   const adminRouteMap: Record<string, () => React.ReactNode> = {
     '/admin': () => <AdminDashboardPage />,
@@ -639,7 +649,8 @@ export default function App() {
     <ErrorBoundary>
       <RouterProvider>
         <AppStateProvider>
-          {__NF_INSPECTOR__ ? <DeveloperPreview><RouteView /></DeveloperPreview> : <RouteView />}
+          <RouteView />
+          {__NF_INSPECTOR__ && <DeveloperPreview />}
           {__NF_DEMO__ && <ApplicationDemoControls />}
           <ToastHost />
         </AppStateProvider>

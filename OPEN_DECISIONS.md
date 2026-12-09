@@ -28,6 +28,8 @@ Items below were deliberately kept transparent, illustrative, or flagged `[TBC]`
 
 The same approval rule applies to `OD-14` through `OD-19`. Earlier entries and other project materials may mention example rates, providers, addresses, document types, role patterns, invitation periods, return windows or service levels. Such examples are not approved requirements; replace or confirm them only through documented client decisions.
 
+The connected customer slice only uses explicitly provisioned local/test identities. Public registration, verified-email delivery, recovery, and account linking remain disabled pending the decisions under `OD-07`, `OD-09`, `OD-16`, and `OD-17`. No customer access is inferred from a matching email or from staff access.
+
 ## Refinement questions within existing decisions
 
 | Existing decisions | Additional decisions required before implementation or activation |

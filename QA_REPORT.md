@@ -176,3 +176,10 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - Startup and readiness now check all foundation tables, not just staff and outbox. The PostgreSQL integration suite passed **3 tests**, including a transaction-local partial schema that the old two-table probe would have accepted.
 - `npm run lint` and `npm run build:staging` passed. The rebuilt same-origin artifact passed **7 staging browser tests** and **6 production-separation tests**. The local outbox worker was observed polling the development database.
 - No authenticated Railway staging target was available. Railway deployment, hosted HTTPS, proxy behavior and hosted smoke tests remain unverified.
+
+## 11. Floating navigation and connected journeys — 2026-12-09
+
+- `npm run test:developer`: **5 passed** at 390, 768, and 1440 px. The floating control preserved the real page, all 60 screen IDs remained searchable, and customer/distributor/staff switches followed the actual access routes. Verified the same flow and disabled wholesale route in the live integrated browser.
+- TypeScript, the staging build, and **21 unit tests** passed. Applied the additive customer access migration to the dedicated local development and test databases. **4 PostgreSQL integration tests** passed, including subject-scoped customer profile edits, denial after deactivation, staff/customer separation, and owner-scoped staff dashboard counts.
+- Seven staging browser tests passed in the suite run. The eighth (staff journey) initially raced the dashboard-to-workspace reload; it passed in a focused rerun after waiting for the workspace to finish loading before revoking the session. Customer sign-in, profile persistence after reload, and sign-out passed. All **6 production-separation tests** passed.
+- The local customer provisioning command created a disposable test account without printing its password. No Railway deployment was performed.

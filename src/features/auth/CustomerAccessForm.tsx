@@ -2,6 +2,8 @@ import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEve
 import { Eye, EyeOff } from 'lucide-react';
 import { Button, inputClassName } from '../../components/ui';
 import { isValidEmail } from '../../utils/validation';
+import { useRouter } from '../../app/router';
+import { foundationApi, FoundationApiError } from '../../services/foundationApi';
 
 type CustomerView = 'signin' | 'register' | 'verify' | 'forgot' | 'reset';
 type Field = 'name' | 'email' | 'password' | 'confirm' | 'terms' | 'code';
@@ -31,9 +33,10 @@ export function PasswordField({ id, label, value, onChange, error, isNew }: {
   );
 }
 
-export function CustomerAccessForm({ view, requested, expired, destinationEmail }: {
-  view: CustomerView; requested: string | null; expired: boolean; destinationEmail: string | null;
+export function CustomerAccessForm({ view, requested, expired, destinationEmail, connected }: {
+  view: CustomerView; requested: string | null; expired: boolean; destinationEmail: string | null; connected: boolean;
 }) {
+  const { navigate } = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,6 +46,7 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail 
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [feedback, setFeedback] = useState('');
+  const [busy, setBusy] = useState(false);
   const refs = useRef<Array<HTMLInputElement | null>>([]);
 
   const signInLink = `/account/auth${requested ? `?next=${encodeURIComponent(requested)}` : ''}`;
@@ -53,8 +57,9 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail 
     ? `${destinationEmail.slice(0, 1)}***@${destinationEmail.split('@')[1]}`
     : null;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const next: Partial<Record<Field, string>> = {};
     if (view === 'register' && !name.trim()) next.name = 'Enter your full name.';
     if ((view === 'signin' || view === 'register' || view === 'forgot') && !isValidEmail(email.trim())) next.email = 'Enter a valid email address.';
@@ -66,6 +71,22 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail 
     setErrors(next);
     setFeedback('');
     if (Object.keys(next).length) return;
+    if (view === 'signin' && connected) {
+      setBusy(true);
+      try {
+        await foundationApi.signInCustomer(email.trim(), password);
+        navigate(requested === '/account/profile' ? requested : '/account', true);
+      } catch (failure) {
+        const status = failure instanceof FoundationApiError ? failure.status : 0;
+        setFeedback([400, 401, 403].includes(status) ? 'Email or password could not be verified for a customer account.'
+          : status === 429 ? 'Too many sign-in attempts. Wait a little before trying again.'
+          : 'The customer service could not be reached. Try again.');
+      } finally {
+        setBusy(false);
+        setPassword('');
+      }
+      return;
+    }
     setPassword('');
     setConfirm('');
     setFeedback(view === 'signin' ? 'Customer sign-in is unavailable. You have not been signed in.'
@@ -111,10 +132,10 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail 
 
   return (
     <>
-      {expired && view === 'signin' && <p role="status" className="mt-5 rounded-xl bg-[#FEF6E7] p-3 text-sm text-[#704607]">Your session has expired or ended. Customer sign-in is not connected yet.</p>}
+      {expired && view === 'signin' && <p role="status" className="mt-5 rounded-xl bg-[#FEF6E7] p-3 text-sm text-[#704607]">Your session has expired or ended.{connected ? ' Sign in again to continue.' : ' Customer sign-in is not connected yet.'}</p>}
       {view === 'verify' && <p className="mt-4 text-sm text-[#5A6258]">{maskedEmail ? `Destination: ${maskedEmail}` : 'No verification destination is available.'}</p>}
       {view === 'reset' && <p className="mt-4 text-sm text-[#5A6258]">Reset links cannot be validated in this environment, including checking whether a link has expired.</p>}
-      <form className="mt-7 space-y-5" noValidate onSubmit={submit}>
+      <form className="mt-7 space-y-5" noValidate aria-busy={busy} onSubmit={event => void submit(event)}>
         {view === 'register' && <div>
           <label htmlFor="customer-name" className="mb-2 block text-sm font-semibold">Full name</label>
           <input id="customer-name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} aria-invalid={!!errors.name}

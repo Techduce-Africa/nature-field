@@ -41,14 +41,20 @@ function evidence(screen: ScreenDefinition): Evidence {
       return ['partial', 'Catalogue browsing uses bundled product data; authoritative catalogue, stock and pricing are not connected.'];
     case 'SC-019': case 'SC-020': case 'SC-021':
       return ['blocked', 'Ordering depends on authoritative prices, stock, checkout and payment. Staging does not create orders.'];
-    case 'SC-022': case 'SC-028':
-      return ['blocked', 'Customer sessions, account verification and recovery delivery are not connected.'];
+    case 'SC-022':
+      return ['partial', 'Provisioned customer credentials and sessions work. Registration and verification are not connected.'];
+    case 'SC-023': case 'SC-026':
+      return ['partial', 'The account and display name are persistent. Addresses, orders, support, and wider account controls remain unconnected.'];
+    case 'SC-028':
+      return ['blocked', 'Customer password recovery and reset delivery are not connected.'];
     case 'SC-031': case 'SC-032': case 'SC-033': case 'SC-050': case 'SC-051':
       return ['blocked', 'Wholesale eligibility, approved terms, catalogue, stock and order authority are required.'];
     case 'SC-038': case 'SC-039': case 'SC-053': case 'SC-054':
       return ['demo', 'No authoritative ledger or approved financial calculations are available here.'];
     case 'SC-040': case 'SC-055':
       return ['blocked', 'Verified identities, authorised review, and approved private storage and retention are required.'];
+    case 'SC-044':
+      return ['partial', 'The staff dashboard reads account-owned draft and audit activity. Business operations are not connected.'];
     case 'SC-060':
       return ['demo', 'This operations audit screen is demo-only. The separate staff foundation records its own draft audit events.'];
     default:
@@ -67,7 +73,6 @@ type InspectionScreen = {
   target: string;
   behaviour: string;
   visibility: 'Public' | 'Protected' | 'Restricted workflow';
-  showPublicPage: boolean;
   evidence: Evidence;
 };
 
@@ -78,22 +83,22 @@ export const inspectionScreens: InspectionScreen[] = [
     visibility: publicRouteIds.has(s.id) ? 'Public' :
       s.portal === 'admin' || (s.portal === 'distributor' && s.id !== 'SC-029') ||
       (s.portal === 'customer' && s.id !== 'SC-022' && s.id !== 'SC-028') ? 'Protected' : 'Restricted workflow',
-    showPublicPage: publicRouteIds.has(s.id), evidence: evidence(s),
+    evidence: evidence(s),
   })),
   {
     id: 'Partner access', name: 'Partner access', portal: 'distributor', role: 'Distributor applicant',
     route: '/distributor/auth', target: '/distributor/auth', behaviour: 'Sign-in, invitations and account recovery.',
-    visibility: 'Public', showPublicPage: false, evidence: ['blocked', 'Distributor identity and invitation delivery are not connected.'],
+    visibility: 'Public', evidence: ['blocked', 'Distributor identity and invitation delivery are not connected.'],
   },
   {
     id: 'Staff access', name: 'Staff access', portal: 'admin', role: 'Staff',
     route: '/admin/auth', target: '/admin/auth', behaviour: 'Sign in with a provisioned staff account.',
-    visibility: 'Public', showPublicPage: false, evidence: ['partial', 'Staff sessions are connected; invitation and recovery are not.'],
+    visibility: 'Public', evidence: ['partial', 'Staff sessions are connected; invitation and recovery are not.'],
   },
   {
     id: 'Staff foundation', name: 'Connected foundation', portal: 'admin', role: 'Staff / Administrator',
     route: '/admin/foundation', target: '/admin/foundation', behaviour: 'Server-authorized sessions and account-owned configuration drafts.',
-    visibility: 'Protected', showPublicPage: false, evidence: ['connected', 'The foundation enforces active staff access and admin draft permission. It is not the full admin console.'],
+    visibility: 'Protected', evidence: ['connected', 'The foundation enforces active staff access and admin draft permission. It is not the full admin console.'],
   },
 ];
 

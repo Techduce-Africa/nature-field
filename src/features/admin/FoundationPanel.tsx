@@ -102,6 +102,7 @@ export function FoundationPanel() {
       ) : (
         <>
           <p>Signed in as {session.email}</p>
+          <Button type="button" variant="outline" onClick={() => navigate('/admin')}>Open staff dashboard</Button>
           <Button type="button" disabled={busy} onClick={() => void run(async () => {
             await foundationApi.signOut();
             setSession(null);

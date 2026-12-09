@@ -18,6 +18,14 @@ model User {
   sessions      Session[]
   accounts      Account[]
   staff         StaffAccess?
+  customer      CustomerAccess?
+}
+
+model CustomerAccess {
+  userId      String  @id
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName String  @db.VarChar(100)
+  active      Boolean
 }
 
 model Session {

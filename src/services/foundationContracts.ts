@@ -11,3 +11,15 @@ export interface FoundationDraft {
   label: string;
   createdAt: string;
 }
+
+export interface StaffDashboard {
+  email: string;
+  activity: { draftCount: number; auditCount: number; lastActivityAt: string | null } | null;
+}
+
+export const customerDisplayNameLimit = 100;
+
+export interface CustomerProfile {
+  email: string;
+  displayName: string;
+}
