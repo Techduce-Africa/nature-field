@@ -1,13 +1,27 @@
 import { randomBytes } from 'node:crypto';
+import { access } from 'node:fs/promises';
+import path from 'node:path';
 import { createFoundationApp } from './app';
-import { authConfig, databaseUrl } from './config';
+import { authConfig, databaseUrl, stagingConfig } from './config';
 import { connectDatabase, postgresVersion } from './db';
 import { createIdentity } from './identity';
+import { serveStagingFrontend } from './staging';
 
 async function main() {
   const [command, email, role = 'admin'] = process.argv.slice(2);
+  const staging = command === 'staging';
+  const listener = staging ? stagingConfig() : { port: 3101, host: '127.0.0.1' };
+  const dist = path.resolve('dist');
+  if (staging) {
+    try {
+      await access(path.join(dist, 'index.html'));
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+      throw new Error('Build the frontend with npm run build:staging before starting staging.');
+    }
+  }
   const db = connectDatabase(databaseUrl());
-  if (command !== 'serve') {
+  if (command !== 'serve' && !staging) {
     try {
       if (command === 'check') {
         console.info(`Connected to PostgreSQL ${await postgresVersion(db)}`);
@@ -36,11 +50,13 @@ async function main() {
     await db.$disconnect();
     throw error;
   }
-  const server = createFoundationApp(db, origin, secret).listen(3101, '127.0.0.1', () => {
-    console.info('Foundation API: http://127.0.0.1:3101/api/foundation/v1/ready');
+  const app = createFoundationApp(db, origin, secret);
+  if (staging) serveStagingFrontend(app, dist);
+  const server = app.listen(listener.port, listener.host, () => {
+    console.info(`Listening on ${listener.host}:${listener.port}; readiness: /api/foundation/v1/ready`);
   });
   server.on('error', () => {
-    console.error('Backend could not bind to port 3101.');
+    console.error(`Backend could not bind to port ${listener.port}.`);
     process.exitCode = 1;
     void db.$disconnect();
   });
@@ -51,7 +67,7 @@ async function main() {
 
 main().catch(error => {
   // Connection errors may contain secret-bearing connection information.
-  const safeMessage = error instanceof Error && /^(Set |Development provisioning|PostgreSQL 18)/.test(error.message);
+  const safeMessage = error instanceof Error && /^(Set |Build the frontend|Development provisioning|PostgreSQL 18)/.test(error.message);
   console.error(safeMessage ? error.message : 'Foundation command failed. Check PostgreSQL, migrations and account setup.');
   process.exitCode = 1;
 });

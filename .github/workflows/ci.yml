@@ -36,3 +36,4 @@ jobs:
       - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run test:staging -- staging.spec.ts

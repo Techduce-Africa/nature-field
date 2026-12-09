@@ -15,6 +15,20 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'exclude-internal-source-documents',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const dir = path.resolve(import.meta.dirname, 'dist/assets/aistudio');
+          if (!fs.existsSync(dir)) return;
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isFile() && /\.(md|csv|pdf)$/i.test(entry.name)) {
+              fs.unlinkSync(path.join(dir, entry.name));
+            }
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

@@ -156,3 +156,11 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - The [story reconciliation extract](./docs/reconciliation/Nature_Field_60_Screen_Story_Reconciliation.csv) records all 60 story QA outcomes as `Not Run`, with design approval pending and client approval `Pending`. This is distinct from the recorded engineering tests in §§1–6; no customer UAT or release approval is inferred.
 - The historical route-probe summary in §3 reports 58 routes, while the lists contain 62 path examples. Both the original count and lists are preserved. Do not recast the examples as 62 verified probes or interpret HTTP 200 as workflow acceptance.
 - The foundation evidence records draft readback with a new Prisma client/app instance and after browser reload, and verifies audit/outbox row linkage. It does not document a full process-restart test or a worker retry/dead-letter run. No application tests were rerun for the documentation integration.
+
+## 8. Local staging foundation — 2026-12-09
+
+- PostgreSQL 18.7 answered readiness on development and the isolated test database; both migration checks reported no pending migrations.
+- Prisma generation, production build and TypeScript check passed. Unit and PostgreSQL integration tests: **23 passed**.
+- Same-origin production artifact and API on loopback: **7 browser tests passed**, including staff sign-in, draft persistence, session revocation, permission denial, direct navigation, and unavailable identity boundaries at 390/768/1440 px. The deployment smoke test also checks that API/asset misses stay 404 and internal source documents are not served.
+- Production separation: **5 browser tests passed** at 390/768/1440 px and verified that forged demo roles cannot enable protected routes or simulated transactions.
+- Better Auth reported that local rate limiting falls back to a shared per-path bucket. Hosted proxy trust, HTTPS cookies, Railway deployment, and provider-backed journeys were not verified.

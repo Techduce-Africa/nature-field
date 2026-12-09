@@ -146,6 +146,40 @@ The legacy SQLite file, if present, remains under `%LOCALAPPDATA%\NatureField\fo
 
 The [REST OpenAPI contract](./server/openapi.yaml) covers the connected foundation. The outbox worker acknowledges only internal audit markers; it does not deliver external events. Private filesystem storage is an unexposed adapter, not a KYC or media endpoint. Before production, deploy a same-origin API/frontend configuration over HTTPS, separate migration and runtime privileges, and approve identity recovery/invitation, MFA and storage operations.
 
+### Railway staging: connected foundation only
+
+The staging service serves the production SPA and foundation API on the same
+origin. It does not enable demo transactions, customer/distributor identity,
+checkout, wholesale ordering, or private uploads. Deploy only to an isolated
+Railway **staging** environment with synthetic data.
+
+| Setting | Web service |
+| --- | --- |
+| Builder | Railpack, with `RAILPACK_NODE_VERSION=24`, `RAILPACK_NO_SPA=true`, and `RAILPACK_PRUNE_DEPS=false` (`tsx` and Prisma CLI are required at runtime or pre-deploy). |
+| Build command | `npm run build:staging` |
+| Pre-deploy command | `npm run db:migrate` |
+| Start command | `npm run start:staging` |
+| Readiness path | `/api/foundation/v1/ready` |
+| Runtime variables | `NODE_ENV=production`, `DATABASE_URL` referencing the private PostgreSQL 18 staging service, `BETTER_AUTH_URL` set to the exact public HTTPS origin (no trailing slash), and a unique secret `BETTER_AUTH_SECRET` (at least 32 characters). Railway supplies `PORT`. Do not set `NF_ALLOW_DEV_SEED`. |
+
+Use a private worker service with the same source, Node/build settings and the
+start command `npm run worker:dev`. Give it only the staging database connection;
+start it after the web service applies migrations. It needs no public domain or
+object-storage credentials. Configure restricted runtime database credentials
+separately from schema-migration credentials before exposing the environment
+beyond controlled testing. Keep host access restricted until the proxy
+trust, identity provisioning and rate-limit policy are reviewed. `noindex` is
+not access control.
+
+For a local release smoke test, build with `npm run build:staging`, then run
+`npm run test:staging` with the migrated **test** database and test auth secret
+in the process environment. The production artifact and API share a separate
+loopback port (3110 by default), so development services can stay up. On Railway,
+verify `GET /api/foundation/v1/ready` returns 200, open `/admin/auth` directly
+over HTTPS, and confirm `GET /api/foundation/v1/session` returns 401 before
+sign-in. An authenticated smoke test requires separately authorized staging
+staff provisioning; the development seed command is intentionally unavailable.
+
 1. **Authoritative Pricing & Totals**: Cart and Checkout display explicit *illustrative* prices and delivery fee placeholders (`₦2,500`). Production checkout must recalculate prices, shipping zones, discounts, and taxes exclusively on the backend.
 2. **Payment Verification**: Demo checkout simulates payment states (`Paid`, `Pending`, `Failed`) for QA testing; production checkout is unavailable and requires server-verified webhook reconciliation before fulfilling orders or accruing cashback.
 3. **Authentication & RBAC**: Demo role switching is limited to local development/test. The connected staff foundation checks server-issued sessions and permissions; customer and distributor identity and other staff capabilities remain unconnected.
