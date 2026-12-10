@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   BadgeCheck,
+  Boxes,
   ArrowLeft,
   CheckCircle2,
   Copy,
@@ -34,6 +35,7 @@ import {
 } from '../../components/ui';
 import {
   buildOrderTrendPoints,
+  DashboardHeader,
   DashboardMetric,
   DashboardRange,
   DashboardSectionHeading,
@@ -255,6 +257,8 @@ export function DistributorOverviewPage() {
     activeDistributorReferrals,
     activeDistributorCashback,
     distributorTriageItems,
+    previewBulkCart,
+    simulation,
   } = useAppState();
   const { navigate } = useRouter();
   const [trendRange, setTrendRange] = useState<DashboardRange>('30d');
@@ -280,45 +284,34 @@ export function DistributorOverviewPage() {
     .sort((a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt))
     .slice(0, 3);
   const openActions = distributorTriageItems.reduce((total, item) => total + item.count, 0);
+  const stagedCartons = previewBulkCart.reduce((total, line) => total + line.quantity, 0);
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <DashboardHeader
         screenId="SC-030"
         scope="B"
-        title={`Distributor Overview — ${activeDistributor.businessName}`}
-        subtitle={`Partner Code ${activeDistributor.distributorCode} · Territory: ${activeDistributor.territory}`}
-        actions={
-          <Button size="sm" onClick={() => navigate('/distributor/referrals')}>
-            Share Referral Link
-          </Button>
-        }
+        eyebrow="Distributor centre"
+        title={activeDistributor.businessName}
+        description={`Partner ${activeDistributor.distributorCode} · ${activeDistributor.territory}`}
+        actions={<>
+          <StatusBadge label={activeDistributor.status} tone={toneForStatus(activeDistributor.status)} />
+          <Button size="sm" variant="outline" onClick={() => navigate('/distributor/profile')}>Business profile</Button>
+          <Button size="sm" variant="outline" onClick={() => navigate('/distributor/referrals')}>Share sample referral</Button>
+        </>}
       />
 
-      <section className="relative overflow-hidden rounded-3xl bg-[#163823] p-5 text-white sm:p-7">
-        <div className="pointer-events-none absolute -right-12 -top-20 size-64 rounded-full border border-white/10" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(17rem,0.7fr)] lg:items-end">
-          <div className="max-w-2xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C7D5B8]">
-              Partner performance workspace
-            </p>
-            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
-              Grow with a clearer view of your network.
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#DDE5D5]">
-              Review attributed partner activity, own purchases, compliance tasks and draft cashback
-              records in one place.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => navigate('/distributor/referrals')}>
-              Share sample referral
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/distributor/kyc')} className="border-white/40 text-white hover:bg-white/10">
-              Review readiness
-            </Button>
-          </div>
+      <section className="grid gap-4 rounded-2xl border border-[#D9E1D2] bg-white p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#EEF3EA] text-[#285B3B]"><Boxes aria-hidden="true" className="size-5" /></span>
+          <DashboardSectionHeading eyebrow="Purchasing" title="Wholesale catalogue"
+            description="Browse case packs and build a sample bulk cart. Live pricing, stock validation and submission are not connected." />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => navigate('/extensions/wholesale-shop')}>Browse wholesale <ArrowUpRight aria-hidden="true" className="size-4" /></Button>
+          <Button variant="outline" onClick={() => navigate('/extensions/bulk-cart')}>
+            {simulation ? `Bulk cart (${stagedCartons} cartons)` : 'Bulk cart concept'}
+          </Button>
         </div>
       </section>
 
@@ -334,13 +327,7 @@ export function DistributorOverviewPage() {
         />
       )}
 
-      <GovernanceBanner
-        tone="warning"
-        title="Sample partner activity · cashback is not payable"
-        message="This overview uses local development fixtures. Cashback states and amounts are illustrative only; they do not represent a real balance, approval, payout, qualification decision or entitlement."
-      />
-
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <DashboardMetric
           label="Own purchases"
           value={activeDistributorOrders.length}
@@ -370,14 +357,6 @@ export function DistributorOverviewPage() {
           tone="amber"
         />
       </div>
-
-      <TriageQueuePanel
-        title="Partner Action & Compliance Queue"
-        emptyTitle="Partner Account Standing Clear"
-        emptyDescription="Your KYC verification and own purchase orders require no pending action."
-        items={distributorTriageItems}
-        onNavigate={navigate}
-      />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-7">
@@ -444,6 +423,13 @@ export function DistributorOverviewPage() {
         </div>
 
         <div className="space-y-5 xl:col-span-5">
+          <TriageQueuePanel
+            title="Partner Action & Compliance Queue"
+            emptyTitle="Partner Account Standing Clear"
+            emptyDescription="Your KYC verification and own purchase orders require no pending action."
+            items={distributorTriageItems}
+            onNavigate={navigate}
+          />
           <InteractiveBarChart
             title="Partner onboarding stages"
             description="Counts by sample referral status. Application, approval, activation and eligibility remain separate."

@@ -75,6 +75,7 @@ export function createSeedBusinessState(): PersistedBusinessState {
     version: BUSINESS_STATE_VERSION,
     updatedAt: new Date().toISOString(),
     products: deepClone(SEED_PRODUCTS),
+    previewInventoryMovements: [],
     cart: [
       { productId: 'nf-prod-01', variantId: 'v-01-100g', quantity: 1 },
       { productId: 'nf-prod-02', variantId: 'v-02-100ml', quantity: 1 },
@@ -176,9 +177,10 @@ function restoreKnownDemoApplicationOwners(state: PersistedBusinessState): Persi
 
 function reconcileDemoCatalogue(state: PersistedBusinessState): PersistedBusinessState {
   const canonicalProducts = deepClone(SEED_PRODUCTS);
+  const existingCanonicalProducts = state.products.filter((product) => !product.previewDraft);
   const needsRefresh =
-    state.products.length !== canonicalProducts.length ||
-    state.products.some((product) =>
+    existingCanonicalProducts.length !== canonicalProducts.length ||
+    existingCanonicalProducts.some((product) =>
       !canonicalProducts.some(
         (canonical) =>
           canonical.id === product.id &&
@@ -190,14 +192,16 @@ function reconcileDemoCatalogue(state: PersistedBusinessState): PersistedBusines
 
   if (!needsRefresh) return state;
 
+  const previewDrafts = state.products.filter((product) => product.previewDraft);
+  const reconciledProducts = [...canonicalProducts, ...previewDrafts];
   const validCart = state.cart.filter((item) => {
-    const product = canonicalProducts.find((candidate) => candidate.id === item.productId);
+    const product = reconciledProducts.find((candidate) => candidate.id === item.productId);
     return Boolean(product?.variants.some((variant) => variant.id === item.variantId));
   });
 
   return {
     ...state,
-    products: canonicalProducts,
+    products: reconciledProducts,
     cart: validCart,
   };
 }

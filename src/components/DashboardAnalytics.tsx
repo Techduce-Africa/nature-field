@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { AlertTriangle, type LucideIcon } from 'lucide-react';
-import type { Order } from '../types';
+import type { Order, ScreenId, ScopeFlag } from '../types';
 import { useAppState } from '../app/AppStateContext';
 
 declare const __NF_DEMO__: boolean;
@@ -88,6 +88,29 @@ export function DevelopmentFixtureNotice() {
   );
 }
 
+export function DashboardHeader({ screenId, scope, eyebrow, title, description, actions, image }: {
+  screenId?: ScreenId;
+  scope?: ScopeFlag;
+  eyebrow: string;
+  title: string;
+  description: string;
+  actions?: React.ReactNode;
+  image?: string;
+}) {
+  return (
+    <header data-screen-id={screenId} data-scope={scope}
+      className={`grid min-w-0 overflow-hidden rounded-2xl border border-[#D9E1D2] ${image ? 'bg-[#1D472D] text-[#FFFEFA] md:grid-cols-[minmax(0,1fr)_minmax(0,0.43fr)]' : 'bg-[#EEF3EA] text-[#1D472D]'}`}>
+      <div className="min-w-0 px-5 py-5 sm:px-7 sm:py-6">
+        <p className={`text-xs font-semibold uppercase tracking-[0.15em] ${image ? 'text-[#DBE6D5]' : 'text-[#4E6249]'}`}>{eyebrow}</p>
+        <h1 className="mt-2 break-words font-editorial text-2xl font-semibold leading-tight sm:text-3xl">{title}</h1>
+        <p className={`mt-2 max-w-2xl text-sm leading-relaxed ${image ? 'text-[#E5EDE1]' : 'text-[#4B574B]'}`}>{description}</p>
+        {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {image && <img src={image} alt="" className="hidden h-full max-h-56 w-full object-cover object-[center_40%] md:block" />}
+    </header>
+  );
+}
+
 export function DashboardMetric({
   label,
   value,
@@ -103,22 +126,20 @@ export function DashboardMetric({
 }) {
   const tones = {
     forest: 'bg-[#EAF1E8] text-[#285B3B]',
-    amber: 'bg-[#FFF3D9] text-[#9A620B]',
+    amber: 'bg-[#FFF3D9] text-[#79500E]',
     clay: 'bg-[#F9EAE5] text-[#A24C3B]',
     stone: 'bg-[#F0F0EA] text-[#5A6258]',
   };
 
   return (
-    <article className="min-w-0 rounded-2xl border border-[#E4E5DC] bg-white p-4 shadow-[0_3px_14px_rgba(29,71,45,0.035)] sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#626B60]">
-          {label}
-        </p>
-        <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}>
+    <article className="min-w-0 rounded-xl border border-[#DDE3D8] bg-white p-3.5 sm:p-4">
+      <div className="flex items-center gap-2">
+        <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${tones[tone]}`}>
           <Icon aria-hidden="true" className="size-4" />
         </span>
+        <p className="text-xs font-semibold leading-snug text-[#425044]">{label}</p>
       </div>
-      <p className="mt-3 truncate font-mono text-2xl font-semibold tabular-nums text-[#1D472D] sm:text-[1.7rem]">
+      <p className="mt-2 break-words text-xl font-semibold tabular-nums text-[#1D472D] sm:text-2xl">
         {value}
       </p>
       <p className="mt-1.5 text-xs leading-relaxed text-[#697166]">{context}</p>
@@ -141,12 +162,12 @@ export function DashboardSectionHeading({
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#71805D]">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#536648]">
             {eyebrow}
           </p>
         )}
         <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">{title}</h2>
-        {description && <p className="mt-1 text-xs leading-relaxed text-[#697166]">{description}</p>}
+        {description && <p className="mt-1 text-sm leading-relaxed text-[#5A6258]">{description}</p>}
       </div>
       {action}
     </div>
@@ -212,9 +233,9 @@ export function InteractiveBarChart({
   );
   const selected = data.find((point) => point.label === selectedLabel) ?? data[data.length - 1];
   const colors = {
-    forest: { primary: '#285B3B', secondary: '#A8B58B' },
-    moss: { primary: '#62734B', secondary: '#C4B987' },
-    amber: { primary: '#B7791F', secondary: '#D8B66B' },
+    forest: { primary: '#285B3B', secondary: '#77875A' },
+    moss: { primary: '#62734B', secondary: '#8A743C' },
+    amber: { primary: '#9C651C', secondary: '#8A743C' },
   }[accent];
 
   return (
@@ -268,12 +289,12 @@ export function InteractiveBarChart({
                 >
                   <span className="flex h-28 w-full items-end justify-center gap-1 border-b border-[#E8E8E1] bg-[linear-gradient(to_bottom,transparent_32%,#F2F2EC_33%,transparent_34%,transparent_65%,#F2F2EC_66%,transparent_67%)]">
                     <span
-                      className="w-[36%] max-w-7 rounded-t-md transition-[height,opacity] group-hover:opacity-80"
+                      className="w-[36%] max-w-7 rounded-t-md motion-safe:transition-[height]"
                       style={{ height: `${primaryHeight}%`, backgroundColor: colors.primary }}
                     />
                     {secondaryLabel && (
                       <span
-                        className="w-[36%] max-w-7 rounded-t-md transition-[height,opacity] group-hover:opacity-80"
+                        className="w-[36%] max-w-7 rounded-t-md motion-safe:transition-[height]"
                         style={{
                           height: `${secondaryHeight}%`,
                           backgroundColor: colors.secondary,

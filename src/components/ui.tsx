@@ -29,13 +29,13 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0';
+    'inline-flex items-center justify-center gap-2 font-medium rounded-lg motion-safe:transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B] focus-visible:ring-2 focus-visible:ring-[#FFFEFA]';
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary: 'bg-[#285B3B] text-[#FFFEFA] hover:bg-[#1D472D]',
     secondary: 'bg-[#F5F1E5] text-[#1D472D] border border-[#CFD2C4] hover:bg-[#EAE3D0]',
-    outline: 'bg-white text-[#252B25] border border-[#CFD2C4] hover:bg-[#F7F7F3]',
+    outline: 'bg-white text-[#252B25] border border-[#808879] hover:bg-[#F7F7F3]',
     ghost: 'bg-transparent text-[#252B25] hover:bg-[#F5F1E5]',
-    danger: 'bg-[#C34740] text-white hover:bg-[#A32A24]',
+    danger: 'bg-[#A32A24] text-white hover:bg-[#85221D]',
   };
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
     sm: 'text-xs px-3 py-2 min-h-[34px]',
@@ -45,10 +45,11 @@ export function Button({
   return (
     <button
       disabled={disabled || loading}
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
+      aria-busy={loading || undefined}
+      className={`${base} ${variants[variant]} disabled:border-[#808879] disabled:bg-[#E8EAE2] disabled:text-[#50594E] ${sizes[size]} ${className}`}
       {...props}
     >
-      {loading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+      {loading && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 motion-safe:animate-spin shrink-0" />}
       {children}
     </button>
   );
@@ -299,13 +300,17 @@ export function Modal({
   onClose,
   children,
   footer,
+  variant = 'default',
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  variant?: 'default' | 'responsive-editor';
 }) {
+  const responsiveEditor = variant === 'responsive-editor';
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -315,34 +320,88 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open || !responsiveEditor) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+    };
+  }, [open, responsiveEditor]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className={
+        responsiveEditor
+          ? 'fixed inset-0 z-50 flex items-stretch justify-center bg-black/45 p-0 lg:items-center lg:p-4'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4'
+      }
       role="dialog"
       aria-modal="true"
       aria-labelledby="nf-modal-title"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-[#E4E5DC] bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-[#E4E5DC] px-5 py-4">
-          <h2 id="nf-modal-title" className="font-editorial text-lg font-semibold text-[#1D472D]">
+      <div
+        className={
+          responsiveEditor
+            ? 'flex h-[100dvh] w-full flex-col overflow-hidden border border-[#E4E5DC] bg-white shadow-xl lg:h-[min(92dvh,920px)] lg:max-w-5xl lg:rounded-2xl'
+            : 'w-full max-w-lg rounded-2xl border border-[#E4E5DC] bg-white shadow-xl'
+        }
+      >
+        <div
+          data-modal-header={responsiveEditor ? 'sticky' : undefined}
+          className={
+            responsiveEditor
+              ? 'sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-[#E4E5DC] bg-white px-4 py-3 sm:px-6 lg:px-7'
+              : 'flex items-center justify-between border-b border-[#E4E5DC] px-5 py-4'
+          }
+        >
+          <h2
+            id="nf-modal-title"
+            className={
+              responsiveEditor
+                ? 'min-w-0 flex-1 break-words pr-3 font-editorial text-lg font-semibold text-[#1D472D]'
+                : 'font-editorial text-lg font-semibold text-[#1D472D]'
+            }
+          >
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-[#5A6258] hover:bg-[#F5F1E5] cursor-pointer"
+            className={
+              responsiveEditor
+                ? 'grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-[#5A6258] hover:bg-[#F5F1E5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#285B3B] cursor-pointer'
+                : 'rounded-lg p-1.5 text-[#5A6258] hover:bg-[#F5F1E5] cursor-pointer'
+            }
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto px-5 py-4 text-sm text-[#252B25]">
+        <div
+          data-modal-scroll={responsiveEditor ? 'true' : undefined}
+          className={
+            responsiveEditor
+              ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 text-sm text-[#252B25] sm:px-6 lg:px-7'
+              : 'max-h-[70vh] overflow-y-auto px-5 py-4 text-sm text-[#252B25]'
+          }
+        >
           {children}
         </div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E4E5DC] px-5 py-3.5">
+          <div
+            data-modal-footer={responsiveEditor ? 'sticky' : undefined}
+            className={
+              responsiveEditor
+                ? 'sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E4E5DC] bg-white px-4 py-3 sm:px-6 lg:px-7'
+                : 'flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E4E5DC] px-5 py-3.5'
+            }
+          >
             {footer}
           </div>
         )}

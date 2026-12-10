@@ -5,7 +5,10 @@ import {
   resolveActiveDistributor,
 } from '../domain/permissions';
 import {
+  CreateProductDraftInput,
   PlaceOrderInput,
+  PreviewProductVariantFields,
+  ProductDraftFields,
   StorageStats,
   SubmitApplicationInput,
 } from '../services/contracts';
@@ -48,6 +51,7 @@ import {
   OrderStatus,
   PersistedBusinessState,
   Product,
+  PreviewInventoryMovement,
   ReferralRecord,
   StaffUser,
   SupportTicket,
@@ -114,6 +118,7 @@ interface AppStateContextValue {
 
   // Persisted business collections
   products: Product[];
+  previewInventoryMovements: PreviewInventoryMovement[];
   cart: CartItem[];
   previewBulkCart: CartItem[];
   changePreviewBulkQuantity: (productId: string, variantId: string, delta: number) => void;
@@ -157,6 +162,24 @@ interface AppStateContextValue {
     variantId: string,
     newPrice: number,
     stockQty: number
+  ) => Promise<boolean>;
+  createProductDraft: (input: CreateProductDraftInput) => Promise<boolean>;
+  saveProductDraft: (productId: string, fields: ProductDraftFields) => Promise<boolean>;
+  addProductVariant: (
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields
+  ) => Promise<boolean>;
+  updateProductVariantDetails: (
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields
+  ) => Promise<boolean>;
+  recordPreviewStockAdjustment: (
+    productId: string,
+    variantId: string,
+    delta: number,
+    reason: string
   ) => Promise<boolean>;
   placeOrder: (
     payload: PlaceOrderInput
@@ -580,6 +603,110 @@ export function AppStateProvider({ children, preview, initialPersona }: {
     [actorLabel, businessState, pushToast, runAsync]
   );
 
+  const createProductDraft = useCallback(
+    async (input: CreateProductDraftInput) => {
+      if (!simulation) {
+        setLastError('Product authoring is available only in the isolated local Developer Mode preview.');
+        return false;
+      }
+      const next = await runAsync(() =>
+        requireDemoService(bizServiceRef.current).createProductDraft(businessState, input, actorLabel)
+      );
+      if (!next) return false;
+      setBusinessState(next);
+      pushToast('Preview product draft created', 'info', 'This draft exists only in this browser session.');
+      return true;
+    },
+    [actorLabel, businessState, pushToast, runAsync, simulation]
+  );
+
+  const saveProductDraft = useCallback(
+    async (productId: string, fields: ProductDraftFields) => {
+      if (!simulation) {
+        setLastError('Product authoring is available only in the isolated local Developer Mode preview.');
+        return false;
+      }
+      const next = await runAsync(() =>
+        requireDemoService(bizServiceRef.current).saveProductDraft(businessState, productId, fields, actorLabel)
+      );
+      if (!next) return false;
+      setBusinessState(next);
+      pushToast('Product details saved in local preview', 'success');
+      return true;
+    },
+    [actorLabel, businessState, pushToast, runAsync, simulation]
+  );
+
+  const addProductVariant = useCallback(
+    async (productId: string, variantId: string, fields: PreviewProductVariantFields) => {
+      if (!simulation) {
+        setLastError('Variant authoring is available only in the isolated local Developer Mode preview.');
+        return false;
+      }
+      const next = await runAsync(() =>
+        requireDemoService(bizServiceRef.current).addProductVariant(
+          businessState,
+          productId,
+          variantId,
+          fields,
+          actorLabel
+        )
+      );
+      if (!next) return false;
+      setBusinessState(next);
+      pushToast('SKU added to local preview', 'success');
+      return true;
+    },
+    [actorLabel, businessState, pushToast, runAsync, simulation]
+  );
+
+  const updateProductVariantDetails = useCallback(
+    async (productId: string, variantId: string, fields: PreviewProductVariantFields) => {
+      if (!simulation) {
+        setLastError('Variant authoring is available only in the isolated local Developer Mode preview.');
+        return false;
+      }
+      const next = await runAsync(() =>
+        requireDemoService(bizServiceRef.current).updateProductVariantDetails(
+          businessState,
+          productId,
+          variantId,
+          fields,
+          actorLabel
+        )
+      );
+      if (!next) return false;
+      setBusinessState(next);
+      pushToast('SKU details saved in local preview', 'success');
+      return true;
+    },
+    [actorLabel, businessState, pushToast, runAsync, simulation]
+  );
+
+  const recordPreviewStockAdjustment = useCallback(
+    async (productId: string, variantId: string, delta: number, reason: string) => {
+      if (!simulation) {
+        setLastError('Stock adjustments are available only in the isolated local Developer Mode preview.');
+        return false;
+      }
+      const next = await runAsync(() =>
+        requireDemoService(bizServiceRef.current).recordPreviewStockAdjustment(
+          businessState,
+          productId,
+          variantId,
+          delta,
+          reason,
+          actorLabel
+        )
+      );
+      if (!next) return false;
+      setBusinessState(next);
+      pushToast('Preview quantity adjustment recorded', 'success', 'No live inventory was changed.');
+      return true;
+    },
+    [actorLabel, businessState, pushToast, runAsync, simulation]
+  );
+
   const placeOrder = useCallback(
     async (payload: PlaceOrderInput) => {
       const result = await runAsync(() =>
@@ -971,6 +1098,7 @@ export function AppStateProvider({ children, preview, initialPersona }: {
         switchDemoPersona,
         logout,
         products: businessState.products,
+        previewInventoryMovements: businessState.previewInventoryMovements ?? [],
         cart: businessState.cart,
         previewBulkCart: businessState.previewBulkCart ?? [],
         changePreviewBulkQuantity,
@@ -1006,6 +1134,11 @@ export function AppStateProvider({ children, preview, initialPersona }: {
         toggleProductPublished,
         toggleProductStock,
         updateProductVariant,
+        createProductDraft,
+        saveProductDraft,
+        addProductVariant,
+        updateProductVariantDetails,
+        recordPreviewStockAdjustment,
         placeOrder,
         updateOrderStatus,
         updateProfile,

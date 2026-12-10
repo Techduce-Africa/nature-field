@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock3,
-  CreditCard,
   MapPin,
   PackageCheck,
   Plus,
@@ -28,6 +27,7 @@ import {
 } from '../../components/ui';
 import {
   buildOrderTrendPoints,
+  DashboardHeader,
   DashboardMetric,
   DashboardRange,
   DashboardSectionHeading,
@@ -66,7 +66,6 @@ export function CustomerOverviewPage() {
   const latestOrder = myOrders[0];
   const steps = ['Pending Verification', 'Processing', 'Dispatched', 'Delivered'];
   const latestStep = latestOrder ? Math.max(0, steps.indexOf(latestOrder.status)) : 0;
-  const orderValue = myOrders.reduce((total, order) => total + order.totalNgn, 0);
   const openOrders = myOrders.filter(
     (order) => !['Delivered', 'Cancelled', 'Refunded'].includes(order.status)
   ).length;
@@ -89,43 +88,21 @@ export function CustomerOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <DashboardHeader
         screenId="SC-023"
         scope="E"
+        eyebrow="Your Nature Field account"
         title={`Welcome back, ${profile.fullName.split(' ')[0]}`}
-        subtitle="Track active deliveries, reorder favourite essentials in one click, and manage delivery details."
-        actions={<Button onClick={() => navigate('/shop')}>Shop Products</Button>}
+        description="Check on a delivery, restock a favourite, or find something new for your haircare routine."
+        image="/assets/revamp/natural-curls-botanical.jpg"
+        actions={<>
+          <Button variant="secondary" onClick={() => navigate('/shop')}>Shop Products <ArrowUpRight aria-hidden="true" className="size-4" /></Button>
+          <Button variant="outline" onClick={() => navigate('/account/orders')}>View my orders</Button>
+          <Button variant="outline" onClick={() => navigate('/account/profile')}>Edit profile</Button>
+        </>}
       />
 
-      <section className="relative overflow-hidden rounded-3xl bg-[#1D472D] p-5 text-white sm:p-7">
-        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border border-white/10" />
-        <div className="pointer-events-none absolute -right-2 -top-12 size-48 rounded-full border border-white/10" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(15rem,0.65fr)] lg:items-end">
-          <div className="max-w-2xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D4DFC8]">
-              Personal shopping pulse
-            </p>
-            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
-              A clearer view of your Nature Field routine.
-            </h2>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#E1E9DD]">
-              Review sample order activity, keep delivery details close, and pick up where you left
-              off.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => navigate('/account/orders')}>
-              <span>View my orders</span>
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/account/addresses')} className="border-white/40 text-white hover:bg-white/10">
-              Manage delivery
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <DashboardMetric
           label="Sample orders"
           value={myOrders.length}
@@ -134,11 +111,10 @@ export function CustomerOverviewPage() {
           tone="forest"
         />
         <DashboardMetric
-          label="Recorded basket value"
-          value={formatNgn(orderValue)}
-          context="Illustrative totals; payment is not confirmed"
-          icon={CreditCard}
-          tone="amber"
+          label="Delivered"
+          value={myOrders.filter(order => order.status === 'Delivered').length}
+          context="Orders marked delivered"
+          icon={PackageCheck}
         />
         <DashboardMetric
           label="In progress"
@@ -186,8 +162,9 @@ export function CustomerOverviewPage() {
                   className={`rounded-lg border p-2.5 text-xs ${
                     idx <= latestStep
                       ? 'border-[#285B3B] bg-[#F5F1E5] font-semibold text-[#1D472D]'
-                      : 'border-[#E4E5DC] text-[#7D857B]'
+                      : 'border-[#D9E1D2] text-[#5A6258]'
                   }`}
+                  aria-current={idx === latestStep ? 'step' : undefined}
                 >
                   {idx + 1}. {st}
                 </div>
@@ -219,18 +196,6 @@ export function CustomerOverviewPage() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-7">
-          <InteractiveBarChart
-            title="Order activity over time"
-            description="Sample retail order totals by fixture date. The selected window ends on the latest fixture; values are not verified spend or payment."
-            data={trend}
-            primaryLabel="Recorded order value"
-            formatValue={formatNgn}
-            period={trendRange}
-            onPeriodChange={setTrendRange}
-            periodLabel="Order activity period"
-            accent="forest"
-          />
-
           <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
             <DashboardSectionHeading
               eyebrow="Shopping history"
@@ -256,13 +221,21 @@ export function CustomerOverviewPage() {
               />
             ) : (
               <div className="mt-4 divide-y divide-[#F0EFE8]">
-                {myOrders.slice(0, 3).map((ord) => (
+                {myOrders.slice(0, 3).map((ord) => {
+                  const firstItem = ord.items[0];
+                  const image = products.find(product => product.id === firstItem?.productId)?.image;
+                  return (
                   <article key={ord.id} className="flex flex-col gap-3 py-4 first:pt-1 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="break-all font-mono text-sm font-semibold text-[#1D472D]">{ord.reference}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {image ? <img src={image} alt="" loading="lazy" className="size-12 shrink-0 rounded-lg bg-[#F5F1E5] object-cover" /> :
+                        <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-[#EEF3EA] text-[#285B3B]"><ShoppingBag aria-hidden="true" className="size-5" /></span>}
+                      <div className="min-w-0">
+                      {firstItem && <p className="text-sm font-semibold text-[#1D472D]">{firstItem.productName}</p>}
+                      <p className="break-words font-mono text-xs text-[#5A6258]">{ord.reference}</p>
                       <p className="mt-1 text-xs text-[#5A6258]">
-                        {ord.createdAt.slice(0, 10)} · {ord.items.length} line item(s)
+                        <time dateTime={ord.createdAt}>{ord.createdAt.slice(0, 10)}</time> · {ord.items.length} line item(s)
                       </p>
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge label={ord.status} tone={toneForStatus(ord.status)} />
@@ -278,10 +251,21 @@ export function CustomerOverviewPage() {
                       </Button>
                     </div>
                   </article>
-                ))}
+                ); })}
               </div>
             )}
           </section>
+          <InteractiveBarChart
+            title="Order activity over time"
+            description="Sample order values by date, ending on the latest fixture. Values are not verified spend."
+            data={trend}
+            primaryLabel="Recorded order value"
+            formatValue={formatNgn}
+            period={trendRange}
+            onPeriodChange={setTrendRange}
+            periodLabel="Order activity period"
+            accent="forest"
+          />
         </div>
 
         <div className="space-y-5 xl:col-span-5">

@@ -2,10 +2,13 @@ import { calculateCartSummary } from '../utils/commerce';
 import {
   ICashbackService,
   ICatalogService,
+  CreateProductDraftInput,
   IGovernanceService,
   IOnboardingService,
   IOrderService,
   PlaceOrderInput,
+  PreviewProductVariantFields,
+  ProductDraftFields,
   SubmitApplicationInput,
 } from './contracts';
 import {
@@ -30,6 +33,8 @@ import {
   OrderStatus,
   PaymentStatus,
   PersistedBusinessState,
+  PreviewInventoryMovement,
+  Product,
   StaffUser,
   SupportTicket,
 } from '../types';
@@ -93,6 +98,250 @@ export class LocalStorageMockAdapter
 
   private commit(next: PersistedBusinessState): PersistedBusinessState {
     return savePersistedBusinessState(next, this.storage);
+  }
+
+  async createProductDraft(
+    state: PersistedBusinessState,
+    input: CreateProductDraftInput,
+    actor: string
+  ): Promise<PersistedBusinessState> {
+    await this.runStep();
+    const name = input.name.trim();
+    const slug = input.slug.trim();
+    if (!name || !slug) throw new Error('A product name is required to create a draft.');
+    if (state.products.some((product) => product.id === input.id || product.slug === slug)) {
+      throw new Error('A preview product with this identity already exists.');
+    }
+
+    const product: Product = {
+      id: input.id,
+      slug,
+      name,
+      category: input.category,
+      hairNeeds: [],
+      shortSummary: input.shortSummary.trim(),
+      description: input.description.trim(),
+      ingredientsNote: input.ingredientsNote.trim(),
+      usageSteps: input.usageSteps.map((step) => step.trim()).filter(Boolean),
+      image: '',
+      gallery: [],
+      variants: [],
+      published: false,
+      featured: false,
+      isIllustrativeAsset: false,
+      previewDraft: true,
+    };
+    const auditLogs = appendAudit(
+      state.auditLogs,
+      actor,
+      'Created local preview product draft',
+      product.name,
+      'Catalogue'
+    );
+    return this.commit({ ...state, products: [...state.products, product], auditLogs });
+  }
+
+  async saveProductDraft(
+    state: PersistedBusinessState,
+    productId: string,
+    fields: ProductDraftFields,
+    actor: string
+  ): Promise<PersistedBusinessState> {
+    await this.runStep();
+    const target = state.products.find((product) => product.id === productId);
+    if (!target) throw new Error('Product record not found.');
+    const name = fields.name.trim();
+    if (!name || !fields.shortSummary.trim() || !fields.description.trim()) {
+      throw new Error('Product name, summary, and description are required.');
+    }
+    const products = state.products.map((product) =>
+      product.id === productId
+        ? {
+            ...product,
+            ...fields,
+            name,
+            shortSummary: fields.shortSummary.trim(),
+            description: fields.description.trim(),
+            ingredientsNote: fields.ingredientsNote.trim(),
+            usageSteps: fields.usageSteps.map((step) => step.trim()).filter(Boolean),
+          }
+        : product
+    );
+    const auditLogs = appendAudit(
+      state.auditLogs,
+      actor,
+      'Saved product content in local preview',
+      target.name,
+      'Catalogue'
+    );
+    return this.commit({ ...state, products, auditLogs });
+  }
+
+  async addProductVariant(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields,
+    actor: string
+  ): Promise<PersistedBusinessState> {
+    await this.runStep();
+    const target = state.products.find((product) => product.id === productId);
+    if (!target) throw new Error('Product record not found.');
+    const sku = fields.sku.trim();
+    if (!sku || !fields.label.trim() || !fields.sizeText.trim()) {
+      throw new Error('SKU, variant label, and size are required.');
+    }
+    if (state.products.some((product) => product.variants.some(
+      (variant) => variant.sku.toLocaleLowerCase() === sku.toLocaleLowerCase()
+    ))) {
+      throw new Error('SKU must be unique across the preview catalogue.');
+    }
+    if (!Number.isSafeInteger(fields.illustrativePriceNgn) || fields.illustrativePriceNgn < 500) {
+      throw new Error('Use the existing demo price floor of ₦500 or greater.');
+    }
+
+    const products = state.products.map((product) =>
+      product.id === productId
+        ? {
+            ...product,
+            variants: [
+              ...product.variants,
+              {
+                id: variantId,
+                sku,
+                label: fields.label.trim(),
+                sizeText: fields.sizeText.trim(),
+                illustrativePriceNgn: fields.illustrativePriceNgn,
+                stockQty: 0,
+                inStock: false,
+              },
+            ],
+          }
+        : product
+    );
+    const auditLogs = appendAudit(
+      state.auditLogs,
+      actor,
+      'Added SKU to local preview product',
+      `${target.name} (${sku})`,
+      'Catalogue'
+    );
+    return this.commit({ ...state, products, auditLogs });
+  }
+
+  async updateProductVariantDetails(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields,
+    actor: string
+  ): Promise<PersistedBusinessState> {
+    await this.runStep();
+    const target = state.products.find((product) => product.id === productId);
+    const currentVariant = target?.variants.find((variant) => variant.id === variantId);
+    if (!target || !currentVariant) throw new Error('Product variant not found.');
+    const sku = fields.sku.trim();
+    if (!sku || !fields.label.trim() || !fields.sizeText.trim()) {
+      throw new Error('SKU, variant label, and size are required.');
+    }
+    if (
+      sku.toLocaleLowerCase() !== currentVariant.sku.toLocaleLowerCase() &&
+      state.products.some((product) => product.variants.some(
+        (variant) => variant.id !== variantId && variant.sku.toLocaleLowerCase() === sku.toLocaleLowerCase()
+      ))
+    ) {
+      throw new Error('SKU must be unique across the preview catalogue.');
+    }
+    if (!Number.isSafeInteger(fields.illustrativePriceNgn) || fields.illustrativePriceNgn < 500) {
+      throw new Error('Use the existing demo price floor of ₦500 or greater.');
+    }
+
+    const products = state.products.map((product) =>
+      product.id === productId
+        ? {
+            ...product,
+            variants: product.variants.map((variant) =>
+              variant.id === variantId
+                ? {
+                    ...variant,
+                    sku,
+                    label: fields.label.trim(),
+                    sizeText: fields.sizeText.trim(),
+                    illustrativePriceNgn: fields.illustrativePriceNgn,
+                  }
+                : variant
+            ),
+          }
+        : product
+    );
+    const auditLogs = appendAudit(
+      state.auditLogs,
+      actor,
+      'Updated SKU details in local preview',
+      `${target.name} (${currentVariant.sku})`,
+      'Catalogue'
+    );
+    return this.commit({ ...state, products, auditLogs });
+  }
+
+  async recordPreviewStockAdjustment(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    delta: number,
+    reason: string,
+    actor: string
+  ): Promise<PersistedBusinessState> {
+    await this.runStep();
+    const product = state.products.find((item) => item.id === productId);
+    const variant = product?.variants.find((item) => item.id === variantId);
+    if (!product || !variant) throw new Error('Product variant not found.');
+    if (!Number.isSafeInteger(delta) || delta === 0) {
+      throw new Error('Enter a non-zero whole-number preview adjustment.');
+    }
+    if (!reason.trim()) throw new Error('Add a reason for this preview adjustment.');
+    const quantityAfter = variant.stockQty + delta;
+    if (quantityAfter < 0) throw new Error('The adjustment cannot result in a negative recorded quantity.');
+
+    const movement: PreviewInventoryMovement = {
+      id: `preview-move-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      reference: `PREVIEW-${Date.now()}`,
+      productId,
+      variantId,
+      sku: variant.sku,
+      delta,
+      quantityBefore: variant.stockQty,
+      quantityAfter,
+      reason: reason.trim(),
+      actor,
+      timestamp: new Date().toISOString(),
+      previewOnly: true,
+    };
+    const products = state.products.map((item) =>
+      item.id === productId
+        ? {
+            ...item,
+            variants: item.variants.map((candidate) =>
+              candidate.id === variantId
+                ? { ...candidate, stockQty: quantityAfter, inStock: quantityAfter > 0 }
+                : candidate
+            ),
+          }
+        : item
+    );
+    const auditLogs = appendAudit(
+      state.auditLogs,
+      actor,
+      'Recorded preview-only quantity adjustment',
+      `${product.name} (${variant.sku})`,
+      'Catalogue'
+    );
+    return this.commit({
+      ...state,
+      products,
+      previewInventoryMovements: [movement, ...(state.previewInventoryMovements ?? [])],
+      auditLogs,
+    });
   }
 
   async toggleProductPublished(
@@ -164,6 +413,8 @@ export class LocalStorageMockAdapter
     const cleanPrice = Math.round(newPrice);
     const cleanStock = Math.max(0, Math.floor(Number.isFinite(stockQty) ? stockQty : 0));
     const target = state.products.find((p) => p.id === productId);
+    const currentVariant = target?.variants.find((variant) => variant.id === variantId);
+    if (!target || !currentVariant) throw new Error('Product variant not found.');
     const nextProducts = state.products.map((p) =>
       p.id === productId
         ? {
@@ -181,11 +432,17 @@ export class LocalStorageMockAdapter
           }
         : p
     );
+    const changes = [
+      cleanPrice !== currentVariant.illustrativePriceNgn ? 'illustrative price' : '',
+      cleanStock !== currentVariant.stockQty ? 'recorded quantity' : '',
+    ].filter(Boolean);
     const nextLogs = appendAudit(
       state.auditLogs,
       actor,
-      `Updated SKU price (₦${cleanPrice.toLocaleString('en-NG')}) and stock (${cleanStock})`,
-      target ? `${target.name} (${variantId})` : variantId,
+      changes.length
+        ? `Updated ${changes.join(' and ')} for SKU ${currentVariant.sku}`
+        : `Saved unchanged SKU ${currentVariant.sku}`,
+      `${target.name} (${variantId})`,
       'Catalogue'
     );
     return this.commit({ ...state, products: nextProducts, auditLogs: nextLogs });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   ClipboardCheck,
@@ -12,6 +12,7 @@ import {
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
 import { FoundationPanel } from './FoundationPanel';
+import { ProductOperationsWorkspace } from './ProductOperationsWorkspace';
 
 declare const __NF_CONNECTED__: boolean;
 import {
@@ -35,6 +36,7 @@ import {
 } from '../../components/ui';
 import {
   buildOrderTrendPoints,
+  DashboardHeader,
   DashboardMetric,
   DashboardRange,
   DashboardSectionHeading,
@@ -50,7 +52,6 @@ import {
 } from '../../types';
 import {
   formatNgn,
-  getStartingPriceNgn,
   summarizeCashbackByStatus,
 } from '../../utils/commerce';
 
@@ -107,45 +108,24 @@ export function AdminDashboardPage() {
     (c) => c.status === 'Pending' || c.status === 'Estimated'
   ).length;
   const cbTotals = summarizeCashbackByStatus(cashbackLedger);
-  const illustrativeLedgerValue = cbTotals.Approved + cbTotals.Pending + cbTotals.Estimated;
+  const recentOrders = [...orders].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 4);
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <DashboardHeader
         screenId="SC-044"
         scope="B"
+        eyebrow="Business administration · sample records"
         title="Operations & Management Dashboard"
-        subtitle="Exception-first triage across retail/partner orders, distributor onboarding, restricted KYC, and cashback governance."
+        description="Identify orders, applications and compliance cases that need attention, then open the relevant queue."
+        actions={<>
+          <Button onClick={() => navigate('/admin/orders')}>Open order queue <ArrowUpRight aria-hidden="true" className="size-4" /></Button>
+          <Button variant="outline" onClick={() => navigate('/admin/products')}>Manage catalogue</Button>
+          <Button variant="outline" onClick={() => navigate('/admin/reports')}>View reports</Button>
+        </>}
       />
 
-      <section className="relative overflow-hidden rounded-3xl bg-[#202720] p-5 text-white sm:p-7">
-        <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border border-white/10" />
-        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(17rem,0.65fr)] lg:items-end">
-          <div className="max-w-2xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D3C697]">
-              Operations outlook · sample records
-            </p>
-            <h2 className="mt-2 font-editorial text-2xl font-semibold leading-tight sm:text-3xl">
-              Keep the work moving, one exception at a time.
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#D5DBD1]">
-              Prioritise verification, onboarding and finance review. Figures below describe
-              development fixtures, not company-wide live performance.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => navigate('/admin/orders')}>
-              Open order queue
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/admin/reports')} className="border-white/40 text-white hover:bg-white/10">
-              View reports
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <DashboardMetric
           label="Orders pending check"
           value={pendingOrders}
@@ -163,7 +143,7 @@ export function AdminDashboardPage() {
         <DashboardMetric
           label="KYC cases queued"
           value={pendingKyc}
-          context={`${pendingCashback} draft cashback entries also need review`}
+          context="Pending review or correction"
           icon={ShieldCheck}
           tone={pendingKyc ? 'clay' : 'forest'}
         />
@@ -174,25 +154,10 @@ export function AdminDashboardPage() {
           icon={Coins}
           tone={pendingCashback ? 'amber' : 'forest'}
         />
-        <DashboardMetric
-          label="Draft cashback value"
-          value={formatNgn(illustrativeLedgerValue)}
-          context="Illustrative ledger states · not a payable liability"
-          icon={CreditCard}
-          tone="stone"
-        />
       </div>
 
-      <TriageQueuePanel
-        title="Priority Exception Triage Queue"
-        items={adminTriageItems}
-        emptyTitle="All operational, compliance, and finance queues clear"
-        emptyDescription="No pending verification orders, open onboarding applications, KYC checks, or pending cashback approvals require immediate triage."
-        onNavigate={navigate}
-      />
-
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="xl:col-span-7">
+        <div className="space-y-5 xl:col-span-7">
           <InteractiveBarChart
             title="Recorded order activity by channel"
             description="Sample order totals by fixture date. The selected window ends on the latest fixture; amounts are not verified revenue or payment."
@@ -205,8 +170,32 @@ export function AdminDashboardPage() {
             periodLabel="Order activity period"
             accent="forest"
           />
+          <section className="rounded-xl border border-[#E4E5DC] bg-white p-5">
+            <DashboardSectionHeading eyebrow="Order operations" title="Recent orders"
+              action={<Button variant="outline" size="sm" onClick={() => navigate('/admin/orders')}>Manage orders</Button>} />
+            {recentOrders.length === 0 ? <p className="mt-4 text-sm text-[#5A6258]">No sample orders recorded yet.</p> : (
+              <ul className="mt-3 divide-y divide-[#E4E5DC]">
+                {recentOrders.map(order => (
+                  <li key={order.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                    <div className="min-w-0">
+                      <p className="break-words font-mono text-sm font-semibold text-[#1D472D]">{order.reference}</p>
+                      <p className="mt-1 text-xs text-[#5A6258]"><time dateTime={order.createdAt}>{order.createdAt.slice(0, 10)}</time> · {formatNgn(order.totalNgn)}</p>
+                    </div>
+                    <StatusBadge label={order.status} tone={toneForStatus(order.status)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
         <div className="space-y-5 xl:col-span-5">
+          <TriageQueuePanel
+            title="Priority Exception Triage Queue"
+            items={adminTriageItems}
+            emptyTitle="All operational, compliance, and finance queues clear"
+            emptyDescription="No pending verification orders, open onboarding applications, KYC checks, or pending cashback approvals require immediate triage."
+            onNavigate={navigate}
+          />
           <InteractiveBarChart
             title="Order fulfilment mix"
             description="Current count of local order fixtures by fulfilment state."
@@ -215,14 +204,10 @@ export function AdminDashboardPage() {
             formatValue={(value) => String(value)}
             accent="amber"
           />
-          <SvgCashbackDistributionChart
-            totals={cbTotals}
-            title="Draft cashback ledger states"
-            subtitle="Illustrative development records · no payable or withdrawable balance."
-          />
         </div>
       </div>
 
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-6">
         <DashboardSectionHeading
           eyebrow="Management reporting"
@@ -238,7 +223,7 @@ export function AdminDashboardPage() {
             </button>
           }
         />
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             { label: 'Order records', value: orders.length, route: '/admin/orders' },
             { label: 'Customer records', value: distinctCustomers.length, route: '/admin/customers' },
@@ -258,6 +243,12 @@ export function AdminDashboardPage() {
           ))}
         </div>
       </section>
+      <SvgCashbackDistributionChart
+        totals={cbTotals}
+        title="Draft cashback ledger states"
+        subtitle="Illustrative development records · no payable or withdrawable balance."
+      />
+      </div>
 
       <section className="rounded-2xl border border-[#E4E5DC] bg-white p-5 space-y-3 sm:p-6">
         <DashboardSectionHeading
@@ -308,13 +299,31 @@ export function AdminDashboardPage() {
 // SC-045 Admin Orders
 export function AdminOrdersPage() {
   const { orders, updateOrderStatus, isBusy, lastError, clearError } = useAppState();
+  const { search, navigate } = useRouter();
   const [statusFilter, setStatusFilter] = useState('All');
+  const [channelFilter, setChannelFilter] = useState('All');
+  const [orderQuery, setOrderQuery] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [reasonDraft, setReasonDraft] = useState('');
   const [markPaid, setMarkPaid] = useState(true);
 
-  const filtered =
-    statusFilter === 'All' ? orders : orders.filter((o) => o.status === statusFilter);
+  const filtered = orders.filter((order) => {
+    const query = orderQuery.trim().toLocaleLowerCase();
+    const matchesQuery =
+      !query ||
+      [
+        order.reference,
+        order.customerName,
+        order.customerEmail,
+        ...order.items.flatMap((item) => [item.sku, item.productName]),
+      ].some((value) => value.toLocaleLowerCase().includes(query));
+    const matchesStatus = statusFilter === 'All' || order.status === statusFilter;
+    const matchesChannel =
+      channelFilter === 'All' ||
+      (channelFilter === 'Distributor' && order.channel === 'distributor_own_purchase') ||
+      (channelFilter === 'Retail' && order.channel === 'retail_customer');
+    return matchesQuery && matchesStatus && matchesChannel;
+  });
 
   const openManage = (o: Order) => {
     clearError();
@@ -322,6 +331,12 @@ export function AdminOrdersPage() {
     setReasonDraft(o.notes ?? '');
     setMarkPaid(o.paymentStatus !== 'Paid (Simulated)');
   };
+
+  useEffect(() => {
+    const reference = new URLSearchParams(search).get('order');
+    const target = reference && orders.find((order) => order.reference === reference);
+    if (target) openManage(target);
+  }, [orders, search]);
 
   const handleTransition = async (nextStatus: OrderStatus) => {
     if (!selectedOrder) return;
@@ -350,6 +365,28 @@ export function AdminOrdersPage() {
 
       <InlineErrorAlert message={lastError} onDismiss={clearError} />
 
+      <GovernanceBanner
+        tone="warning"
+        title="Sample order operations"
+        message="Orders, payment statuses, and fulfilment changes here are local fixtures. Payment verification, stock allocation, dispatch evidence, and customer notifications are not connected."
+      />
+
+      <section aria-label="Order search and filters" className="grid gap-3 rounded-xl border border-[#E4E5DC] bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <FormField label="Search orders, customers, products or SKUs" htmlFor="admin-order-search">
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5A6258]" />
+            <input id="admin-order-search" type="search" className={`${inputClassName} pl-9`} value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)} placeholder="Reference, customer, product or SKU" />
+          </div>
+        </FormField>
+        <FormField label="Order channel" htmlFor="admin-order-channel">
+          <select id="admin-order-channel" className={inputClassName} value={channelFilter} onChange={(event) => setChannelFilter(event.target.value)}>
+            <option>All</option>
+            <option>Retail</option>
+            <option>Distributor</option>
+          </select>
+        </FormField>
+      </section>
+
       <div className="flex flex-wrap gap-2">
         {[
           'All',
@@ -363,6 +400,7 @@ export function AdminOrdersPage() {
           <button
             key={st}
             type="button"
+            aria-pressed={statusFilter === st}
             onClick={() => setStatusFilter(st)}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
               statusFilter === st
@@ -377,10 +415,14 @@ export function AdminOrdersPage() {
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No orders match this status filter"
-          description="Select All or another fulfilment state to inspect order records."
-          actionLabel="Show All Orders"
-          onAction={() => setStatusFilter('All')}
+          title="No sample orders match these filters"
+          description="Clear the search or choose a different channel or fulfilment state."
+          actionLabel="Clear order filters"
+          onAction={() => {
+            setStatusFilter('All');
+            setChannelFilter('All');
+            setOrderQuery('');
+          }}
         />
       ) : (
         <>
@@ -483,13 +525,22 @@ export function AdminOrdersPage() {
               Recipient: <strong>{selectedOrder.customerName}</strong> ·{' '}
               {selectedOrder.shippingAddressText}
             </p>
+            <div aria-label="Order lifecycle summary" className="grid gap-2 rounded-xl bg-[#F7F7F3] p-3 sm:grid-cols-3">
+              <div><p className="text-[11px] text-[#667063]">Order channel</p><p className="mt-1 text-xs font-semibold">{selectedOrder.channel === 'distributor_own_purchase' ? 'Distributor own purchase' : 'Retail'}</p></div>
+              <div><p className="text-[11px] text-[#667063]">Payment</p><StatusBadge label={selectedOrder.paymentStatus} tone={toneForStatus(selectedOrder.paymentStatus)} /></div>
+              <div><p className="text-[11px] text-[#667063]">Fulfilment</p><StatusBadge label={selectedOrder.status} tone={toneForStatus(selectedOrder.status)} /></div>
+              <p className="text-[11px] leading-4 text-[#667063] sm:col-span-3">Payment state is simulated. A confirmed fixture status is not a provider settlement event or stock reservation.</p>
+            </div>
             <div className="divide-y divide-[#F0EFE8] border rounded-xl p-3 border-[#E4E5DC]">
               {selectedOrder.items.map((item) => (
-                <div key={item.sku} className="py-1.5 flex justify-between text-xs">
+                <div key={item.sku} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
                   <span>
                     {item.productName} ({item.variantLabel}) × {item.quantity}
                   </span>
-                  <span className="font-mono">{formatNgn(item.unitPriceNgn * item.quantity)}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-mono">{formatNgn(item.unitPriceNgn * item.quantity)}</span>
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/admin/products?workspace=inventory&sku=${encodeURIComponent(item.sku)}`)}>Inspect SKU</Button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -558,7 +609,7 @@ export function AdminOrdersPage() {
 }
 
 // SC-046 Admin Products
-export function AdminProductsPage() {
+export function LegacyAdminProductsPage() {
   const {
     products,
     updateProductVariant,
@@ -567,31 +618,129 @@ export function AdminProductsPage() {
     lastError,
     clearError,
   } = useAppState();
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingVariant, setEditingVariant] = useState<{
+    product: Product;
+    variant: Product['variants'][number];
+  } | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
   const [stockDraft, setStockDraft] = useState('');
+  const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [quantityFilter, setQuantityFilter] = useState('all');
+  const [publicationFilter, setPublicationFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('product');
+  const [validationErrors, setValidationErrors] = useState<{ price?: string; quantity?: string }>({});
+  const [saveMessage, setSaveMessage] = useState('');
 
-  const openEditor = (p: Product) => {
+  const variantRows = products.flatMap((product) =>
+    product.variants.map((variant) => ({ product, variant }))
+  );
+  const categories = [...new Set(products.map((product) => product.category))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const filtersActive =
+    Boolean(query.trim()) ||
+    categoryFilter !== 'all' ||
+    quantityFilter !== 'all' ||
+    publicationFilter !== 'all';
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filteredRows = variantRows
+    .filter(({ product, variant }) => {
+      const matchesQuery =
+        !normalizedQuery ||
+        [product.name, product.category, variant.sku, variant.label, variant.sizeText]
+          .some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
+      const matchesCategory = categoryFilter === 'all' || product.category === categoryFilter;
+      const matchesQuantity =
+        quantityFilter === 'all' ||
+        (quantityFilter === 'zero' && variant.stockQty === 0) ||
+        (quantityFilter === 'positive' && variant.stockQty > 0);
+      const matchesPublication =
+        publicationFilter === 'all' ||
+        (publicationFilter === 'published' && product.published) ||
+        (publicationFilter === 'hidden' && !product.published);
+      return matchesQuery && matchesCategory && matchesQuantity && matchesPublication;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'sku') return a.variant.sku.localeCompare(b.variant.sku);
+      if (sortBy === 'quantity') return b.variant.stockQty - a.variant.stockQty;
+      return a.product.name.localeCompare(b.product.name) ||
+        a.variant.label.localeCompare(b.variant.label);
+    });
+
+  const openEditor = (product: Product, variant: Product['variants'][number]) => {
     clearError();
-    setEditingProduct(p);
-    setPriceDraft(String(p.variants[0].illustrativePriceNgn));
-    setStockDraft(String(p.variants[0].stockQty));
+    setValidationErrors({});
+    setSaveMessage('');
+    setEditingVariant({ product, variant });
+    setPriceDraft(String(variant.illustrativePriceNgn));
+    setStockDraft(String(variant.stockQty));
+  };
+
+  const selectVariant = (variantId: string) => {
+    if (!editingVariant) return;
+    const variant = editingVariant.product.variants.find((item) => item.id === variantId);
+    if (!variant) return;
+    clearError();
+    setValidationErrors({});
+    setSaveMessage('');
+    setEditingVariant({ product: editingVariant.product, variant });
+    setPriceDraft(String(variant.illustrativePriceNgn));
+    setStockDraft(String(variant.stockQty));
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingProduct) return;
-    const price = Number(priceDraft);
-    const stock = Math.floor(Number(stockDraft));
+    if (!editingVariant) return;
+    const price = Number(priceDraft.trim());
+    const stock = Number(stockDraft.trim());
+    const errors = {
+      price:
+        !priceDraft.trim() || !Number.isSafeInteger(price) || price < 500
+          ? 'Enter a whole-number illustrative price of at least ₦500.'
+          : undefined,
+      quantity:
+        !stockDraft.trim() || !Number.isSafeInteger(stock) || stock < 0
+          ? 'Enter a whole-number quantity that is zero or greater.'
+          : undefined,
+    };
+    setValidationErrors(errors);
+    setSaveMessage('');
+    clearError();
+    if (errors.price || errors.quantity) return;
+
     const ok = await updateProductVariant(
-      editingProduct.id,
-      editingProduct.variants[0].id,
+      editingVariant.product.id,
+      editingVariant.variant.id,
       price,
       stock
     );
     if (ok) {
-      setEditingProduct(null);
+      const updatedVariant = {
+        ...editingVariant.variant,
+        illustrativePriceNgn: price,
+        stockQty: stock,
+        inStock: stock > 0,
+      };
+      const updatedProduct = {
+        ...editingVariant.product,
+        variants: editingVariant.product.variants.map((variant) =>
+          variant.id === updatedVariant.id ? updatedVariant : variant
+        ),
+      };
+      setEditingVariant({ product: updatedProduct, variant: updatedVariant });
+      setPriceDraft(String(price));
+      setStockDraft(String(stock));
+      setSaveMessage('Saved in this isolated development preview only. No live offer or inventory movement was changed.');
     }
+  };
+
+  const clearFilters = () => {
+    setQuery('');
+    setCategoryFilter('all');
+    setQuantityFilter('all');
+    setPublicationFilter('all');
+    setSortBy('product');
   };
 
   return (
@@ -600,141 +749,258 @@ export function AdminProductsPage() {
         screenId="SC-046"
         scope="E"
         title="Products & Catalogue Management"
-        subtitle="Manage product availability, stock levels, base pricing, and publishing status."
+        subtitle="Review the existing product and SKU fixtures, then edit a specific variant or publication state."
       />
 
       <InlineErrorAlert message={lastError} onDismiss={clearError} />
 
-      <div className="hidden md:block rounded-2xl border border-[#E4E5DC] bg-white overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E4E5DC] bg-[#F7F7F3] uppercase tracking-wider text-[#5A6258]">
-              <tr>
-                <th className="px-4 py-3">SKU</th>
-                <th className="px-4 py-3">Product Name</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3 text-right">Base Price</th>
-                <th className="px-4 py-3 text-right">Stock</th>
-                <th className="px-4 py-3">Visibility</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F0EFE8]">
-              {products.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-mono text-[#5A6258]">{p.variants[0].sku}</td>
-                  <td className="px-4 py-3 font-semibold text-[#1D472D]">{p.name}</td>
-                  <td className="px-4 py-3 text-[#5A6258]">{p.category}</td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {formatNgn(getStartingPriceNgn(p))}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {p.variants.reduce((sum, v) => sum + v.stockQty, 0)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge
-                      label={p.published ? 'Published' : 'Hidden Draft'}
-                      tone={p.published ? 'success' : 'neutral'}
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => openEditor(p)}>
-                        Edit SKU
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isBusy}
-                        onClick={() => toggleProductPublished(p.id)}
-                        aria-label={p.published ? 'Unpublish product' : 'Publish product'}
-                      >
-                        {p.published ? (
-                          <EyeOff className="w-3.5 h-3.5" />
-                        ) : (
-                          <Eye className="w-3.5 h-3.5" />
-                        )}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="md:hidden space-y-3">
-        {products.map((p) => (
-          <div
-            key={p.id}
-            className="rounded-2xl border border-[#E4E5DC] bg-white p-4 space-y-2.5 text-xs"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-mono text-[#5A6258]">{p.variants[0].sku}</p>
-                <p className="font-semibold text-sm text-[#1D472D]">{p.name}</p>
-                <p className="text-[#5A6258]">{p.category}</p>
-              </div>
-              <StatusBadge
-                label={p.published ? 'Published' : 'Hidden Draft'}
-                tone={p.published ? 'success' : 'neutral'}
+      <section aria-label="Catalogue filters" className="rounded-2xl border border-[#E4E5DC] bg-white p-4 sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <FormField label="Search products, variants or SKUs" htmlFor="catalogue-search">
+            <div className="relative">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5A6258]" />
+              <input
+                id="catalogue-search"
+                type="search"
+                className={`${inputClassName} pl-9`}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Name, size or SKU"
               />
             </div>
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-mono font-semibold text-[#1D472D]">
-                {formatNgn(getStartingPriceNgn(p))} ·{' '}
-                {p.variants.reduce((sum, v) => sum + v.stockQty, 0)} units
-              </span>
-              <div className="flex gap-1.5">
-                <Button size="sm" variant="outline" onClick={() => openEditor(p)}>
-                  Edit SKU
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={isBusy}
-                  onClick={() => toggleProductPublished(p.id)}
-                  aria-label={p.published ? 'Unpublish product' : 'Publish product'}
-                >
-                  {p.published ? (
-                    <EyeOff className="w-3.5 h-3.5" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" />
-                  )}
-                </Button>
-              </div>
+          </FormField>
+          <FormField label="Category" htmlFor="catalogue-category">
+            <select id="catalogue-category" className={inputClassName} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+              <option value="all">All categories</option>
+              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </FormField>
+          <FormField label="Recorded quantity" htmlFor="catalogue-quantity">
+            <select id="catalogue-quantity" className={inputClassName} value={quantityFilter} onChange={(event) => setQuantityFilter(event.target.value)}>
+              <option value="all">Any quantity</option>
+              <option value="zero">Zero recorded units</option>
+              <option value="positive">Positive recorded units</option>
+            </select>
+          </FormField>
+          <FormField label="Publication state" htmlFor="catalogue-publication">
+            <select id="catalogue-publication" className={inputClassName} value={publicationFilter} onChange={(event) => setPublicationFilter(event.target.value)}>
+              <option value="all">All states</option>
+              <option value="published">Published</option>
+              <option value="hidden">Hidden draft</option>
+            </select>
+          </FormField>
+          <FormField label="Sort by" htmlFor="catalogue-sort">
+            <select id="catalogue-sort" className={inputClassName} value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="product">Product name</option>
+              <option value="sku">SKU</option>
+              <option value="quantity">Recorded quantity</option>
+            </select>
+          </FormField>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E5DC] pt-3">
+          <p aria-live="polite" className="text-xs text-[#5A6258]">
+            Showing <span className="font-semibold text-[#252B25]">{filteredRows.length}</span> of {variantRows.length} SKU variants
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-[#5A6258]">Sample catalogue values only · no live stock or offers</p>
+            {filtersActive && (
+              <Button size="sm" variant="outline" onClick={clearFilters}>Clear filters</Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {filteredRows.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[#CFD2C4] bg-white px-5 py-12 text-center">
+          <h2 className="font-semibold text-[#1D472D]">No SKU variants match these filters</h2>
+          <p className="mt-1 text-sm text-[#5A6258]">Try a different search or clear the selected filters.</p>
+        </div>
+      ) : (
+        <>
+          <div className="hidden overflow-hidden rounded-2xl border border-[#E4E5DC] bg-white xl:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <caption className="sr-only">Product variants, illustrative prices, recorded quantities and publication state</caption>
+                <thead className="border-b border-[#E4E5DC] bg-[#F7F7F3] uppercase tracking-wider text-[#5A6258]">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">SKU</th>
+                    <th scope="col" className="px-4 py-3">Product / variant</th>
+                    <th scope="col" className="px-4 py-3">Category</th>
+                    <th scope="col" className="px-4 py-3 text-right">Illustrative unit price</th>
+                    <th scope="col" className="px-4 py-3 text-right">Recorded units</th>
+                    <th scope="col" className="px-4 py-3">Visibility</th>
+                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0EFE8]">
+                  {filteredRows.map(({ product, variant }) => (
+                    <tr key={variant.id}>
+                      <td className="px-4 py-3 font-mono text-[#5A6258]">{variant.sku}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[#1D472D]">{product.name}</p>
+                        <p className="mt-0.5 text-[#5A6258]">{variant.label}</p>
+                      </td>
+                      <td className="px-4 py-3 text-[#5A6258]">{product.category}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">{formatNgn(variant.illustrativePriceNgn)}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">{variant.stockQty}</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge label={product.published ? 'Published' : 'Hidden Draft'} tone={product.published ? 'success' : 'neutral'} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex gap-1.5">
+                          <Button size="sm" variant="outline" disabled={isBusy} onClick={() => openEditor(product, variant)} aria-label={`Edit SKU ${variant.sku} — ${product.name} (${variant.label})`}>
+                            Edit SKU
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            onClick={() => toggleProductPublished(product.id)}
+                            aria-label={product.published ? `Unpublish ${product.name}` : `Publish ${product.name}`}
+                          >
+                            {product.published ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-        ))}
-      </div>
+
+          <div className="space-y-3 xl:hidden">
+            {filteredRows.map(({ product, variant }) => (
+              <article key={variant.id} className="space-y-3 rounded-2xl border border-[#E4E5DC] bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs text-[#5A6258]">SKU {variant.sku}</p>
+                    <h2 className="mt-1 text-sm font-semibold text-[#1D472D]">{product.name}</h2>
+                    <p className="text-xs text-[#5A6258]">{variant.label} · {product.category}</p>
+                  </div>
+                  <StatusBadge label={product.published ? 'Published' : 'Hidden Draft'} tone={product.published ? 'success' : 'neutral'} />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E5DC] pt-3 text-xs">
+                  <p className="font-mono tabular-nums text-[#252B25]">
+                    {formatNgn(variant.illustrativePriceNgn)} · {variant.stockQty} recorded units
+                  </p>
+                  <div className="flex gap-1.5">
+                    <Button size="sm" variant="outline" disabled={isBusy} onClick={() => openEditor(product, variant)} aria-label={`Edit SKU ${variant.sku} — ${product.name} (${variant.label})`}>Edit SKU</Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={isBusy}
+                      onClick={() => toggleProductPublished(product.id)}
+                      aria-label={product.published ? `Unpublish ${product.name}` : `Publish ${product.name}`}
+                    >
+                      {product.published ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
 
       <Modal
-        open={Boolean(editingProduct)}
-        title={editingProduct ? `Edit Primary Variant — ${editingProduct.name}` : ''}
+        open={Boolean(editingVariant)}
+        title={editingVariant ? `Manage ${editingVariant.product.name}` : ''}
         onClose={() => {
           clearError();
-          setEditingProduct(null);
+          setValidationErrors({});
+          setSaveMessage('');
+          setEditingVariant(null);
         }}
       >
-        <form onSubmit={handleSave} className="space-y-4">
+        <form noValidate onSubmit={handleSave} className="space-y-4">
           <InlineErrorAlert message={lastError} onDismiss={clearError} />
-          <FormField label="Illustrative Unit Price (NGN)">
+          {editingVariant && (
+            <>
+              <section aria-label="Product details" className="space-y-2 rounded-xl border border-[#E4E5DC] bg-[#F7F7F3] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-[#5A6258]">
+                      {editingVariant.product.category} · {editingVariant.product.variants.length} SKU variants
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-[#1D472D]">{editingVariant.product.shortSummary}</p>
+                  </div>
+                  <StatusBadge
+                    label={editingVariant.product.published ? 'Published' : 'Hidden draft'}
+                    tone={editingVariant.product.published ? 'success' : 'neutral'}
+                  />
+                </div>
+                <p className="text-xs leading-relaxed text-[#5A6258]">{editingVariant.product.description}</p>
+                <p className="text-xs text-[#5A6258]">Existing demo catalogue content · product copy and claims are not edited here.</p>
+              </section>
+              <FormField label="Variant to edit" htmlFor="variant-editor-select">
+                <select
+                  id="variant-editor-select"
+                  className={inputClassName}
+                  value={editingVariant.variant.id}
+                  onChange={(event) => selectVariant(event.target.value)}
+                  disabled={isBusy}
+                >
+                  {editingVariant.product.variants.map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.sku} · {variant.label} ({variant.sizeText})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </>
+          )}
+          {saveMessage && (
+            <p role="status" className="rounded-lg border border-[#B7E4C7] bg-[#ECFDF3] px-3 py-2 text-sm text-[#156839]">
+              {saveMessage}
+            </p>
+          )}
+          <FormField
+            label="Illustrative Unit Price (NGN)"
+            htmlFor="variant-price"
+            helper="Preview-only value; not an approved offer."
+            error={validationErrors.price}
+          >
             <input
+              id="variant-price"
               type="number"
               className={`${inputClassName} font-mono`}
               value={priceDraft}
-              onChange={(e) => setPriceDraft(e.target.value)}
+              onChange={(e) => {
+                setPriceDraft(e.target.value);
+                setValidationErrors((current) => ({ ...current, price: undefined }));
+                setSaveMessage('');
+                clearError();
+              }}
               min={500}
+              step={1}
+              required
+              disabled={isBusy}
+              aria-invalid={Boolean(validationErrors.price)}
             />
           </FormField>
-          <FormField label="Primary SKU Stock Quantity">
+          <FormField
+            label="Recorded Quantity for SKU"
+            htmlFor="variant-quantity"
+            helper="Preview fixture only; no inventory movement is recorded."
+            error={validationErrors.quantity}
+          >
             <input
+              id="variant-quantity"
               type="number"
               className={`${inputClassName} font-mono`}
               value={stockDraft}
-              onChange={(e) => setStockDraft(e.target.value)}
+              onChange={(e) => {
+                setStockDraft(e.target.value);
+                setValidationErrors((current) => ({ ...current, quantity: undefined }));
+                setSaveMessage('');
+                clearError();
+              }}
               min={0}
+              step={1}
+              required
+              disabled={isBusy}
+              aria-invalid={Boolean(validationErrors.quantity)}
             />
           </FormField>
           <div className="flex justify-end gap-2">
@@ -743,13 +1009,15 @@ export function AdminProductsPage() {
               variant="outline"
               onClick={() => {
                 clearError();
-                setEditingProduct(null);
+                setValidationErrors({});
+                setSaveMessage('');
+                setEditingVariant(null);
               }}
             >
               Cancel
             </Button>
             <Button type="submit" loading={isBusy}>
-              Save Catalogue Update
+              Save variant changes
             </Button>
           </div>
         </form>
@@ -757,6 +1025,8 @@ export function AdminProductsPage() {
     </div>
   );
 }
+
+export const AdminProductsPage = ProductOperationsWorkspace;
 
 // SC-047 Admin Customers
 export function AdminCustomersPage() {

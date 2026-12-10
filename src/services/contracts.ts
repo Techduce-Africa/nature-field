@@ -15,6 +15,7 @@ import {
   OrderStatus,
   PersistedBusinessState,
   Product,
+  ProductVariant,
   StaffUser,
   SupportTicket,
 } from '../types';
@@ -46,6 +47,21 @@ export interface ServiceExecutionOptions {
   simulateError?: boolean;
 }
 
+export type ProductDraftFields = Pick<
+  Product,
+  'name' | 'category' | 'shortSummary' | 'description' | 'ingredientsNote' | 'usageSteps'
+>;
+
+export type PreviewProductVariantFields = Pick<
+  ProductVariant,
+  'sku' | 'label' | 'sizeText' | 'illustrativePriceNgn'
+>;
+
+export interface CreateProductDraftInput extends ProductDraftFields {
+  id: string;
+  slug: string;
+}
+
 export interface IAuthService {
   getSession(): DemoSession;
   loginCustomer(identifier: string, password: string): Promise<DemoSession>;
@@ -70,6 +86,39 @@ export interface IAuthService {
 }
 
 export interface ICatalogService {
+  createProductDraft(
+    state: PersistedBusinessState,
+    input: CreateProductDraftInput,
+    actor: string
+  ): Promise<PersistedBusinessState>;
+  saveProductDraft(
+    state: PersistedBusinessState,
+    productId: string,
+    fields: ProductDraftFields,
+    actor: string
+  ): Promise<PersistedBusinessState>;
+  addProductVariant(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields,
+    actor: string
+  ): Promise<PersistedBusinessState>;
+  updateProductVariantDetails(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    fields: PreviewProductVariantFields,
+    actor: string
+  ): Promise<PersistedBusinessState>;
+  recordPreviewStockAdjustment(
+    state: PersistedBusinessState,
+    productId: string,
+    variantId: string,
+    delta: number,
+    reason: string,
+    actor: string
+  ): Promise<PersistedBusinessState>;
   toggleProductPublished(
     state: PersistedBusinessState,
     productId: string,

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from '../../app/router';
 import { Button, FormField, PageHeader, inputClassName } from '../../components/ui';
+import { DashboardHeader, DashboardSectionHeading } from '../../components/DashboardAnalytics';
 import { foundationApi, FoundationApiError } from '../../services/foundationApi';
 import { customerDisplayNameLimit, type CustomerProfile } from '../../services/foundationContracts';
 
@@ -63,16 +64,19 @@ export function ConnectedCustomerAccount({ edit }: { edit: boolean }) {
   return (
     <main className="min-h-screen bg-[#F7F7F3] px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
-        <PageHeader title={edit ? 'Your profile' : 'Your account'}
-          subtitle={edit ? 'Manage the display name on your Nature Field account.' : 'Manage your Nature Field account.'} />
-        {error && <p role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
+        {edit ? <PageHeader title="Your profile" subtitle="Manage the display name on your Nature Field account." /> :
+          <DashboardHeader eyebrow="Your Nature Field account" title="Your account"
+            description="Shop the collection or manage your account details."
+            image="/assets/revamp/natural-curls-botanical.jpg"
+            actions={<Button variant="secondary" onClick={() => navigate('/shop')}>Shop Products</Button>} />}
+        {error && <p role="alert" className="rounded-xl bg-[#FDF0EF] p-4 text-sm text-[#A32A24]">{error}</p>}
+        {notice && <p role="status" className="rounded-xl bg-[#ECFDF3] p-4 text-sm text-[#156839]">{notice}</p>}
         {!profile ? (
           error ? <Button onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry account</Button> :
-            <p role="status">Loading your account…</p>
+            <p role="status" className="rounded-xl border border-[#DDE3D8] bg-white p-5 text-sm text-[#5A6258]">Loading your account…</p>
         ) : (
           <div className="space-y-4 rounded-2xl border border-[#E4E5DC] bg-white p-5 sm:p-8">
-            <h2 className="font-editorial text-xl font-semibold text-[#1D472D]">{edit ? 'Account information' : `Welcome, ${profile.displayName}`}</h2>
+            <DashboardSectionHeading eyebrow="Account information" title={edit ? 'Your details' : `Welcome, ${profile.displayName}`} />
             <p className="break-words text-sm">Account email: {profile.email}</p>
             {edit ? (
               <form className="space-y-3" onSubmit={save}>

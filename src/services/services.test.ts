@@ -199,6 +199,81 @@ test('demo correction service rejects another distributor application by direct 
   assert.equal(corrected.applications[0].status, 'Pending Review');
 });
 
+test('preview catalogue drafts, SKU validation, and stock movements stay in isolated persisted business state', async () => {
+  const store = createMemoryStorage();
+  const svc = new LocalStorageMockAdapter(store, 0);
+  const seed = createSeedBusinessState();
+  const productId = 'preview-product-test';
+  const variantId = 'preview-variant-test';
+
+  const created = await svc.createProductDraft(seed, {
+    id: productId,
+    slug: 'preview-product-test',
+    name: 'Preview product',
+    category: seed.products[0].category,
+    shortSummary: 'Preview summary',
+    description: 'Preview description',
+    ingredientsNote: '',
+    usageSteps: [],
+  }, 'Preview Admin');
+  const createdProduct = created.products[created.products.length - 1];
+  assert.equal(createdProduct.previewDraft, true);
+  assert.equal(createdProduct.published, false);
+
+  const withVariant = await svc.addProductVariant(created, productId, variantId, {
+    sku: 'SKU-PREVIEW-NEW',
+    label: 'Preview size',
+    sizeText: '100 ml',
+    illustrativePriceNgn: 500,
+  }, 'Preview Admin');
+  const existingVariant = seed.products[2].variants[0];
+  const savedExistingDuplicate = await svc.updateProductVariantDetails(
+    withVariant,
+    seed.products[2].id,
+    existingVariant.id,
+    {
+      sku: existingVariant.sku,
+      label: existingVariant.label,
+      sizeText: existingVariant.sizeText,
+      illustrativePriceNgn: existingVariant.illustrativePriceNgn,
+    },
+    'Preview Admin'
+  );
+  assert.equal(
+    savedExistingDuplicate.products.find((product) => product.id === seed.products[2].id)?.variants[0].sku,
+    existingVariant.sku
+  );
+  await assert.rejects(
+    () => svc.addProductVariant(withVariant, productId, 'duplicate-variant', {
+      sku: seed.products[0].variants[0].sku.toLowerCase(),
+      label: 'Duplicate',
+      sizeText: '50 ml',
+      illustrativePriceNgn: 500,
+    }, 'Preview Admin'),
+    /SKU must be unique/
+  );
+  await assert.rejects(
+    () => svc.recordPreviewStockAdjustment(withVariant, productId, variantId, -1, 'Invalid negative stock', 'Preview Admin'),
+    /negative recorded quantity/
+  );
+
+  const adjusted = await svc.recordPreviewStockAdjustment(
+    withVariant,
+    productId,
+    variantId,
+    4,
+    'Preview quantity check',
+    'Preview Admin'
+  );
+  const saved = loadPersistedBusinessState(store).state;
+  const persisted = saved.products.find((product) => product.id === productId);
+  assert.equal(persisted?.previewDraft, true);
+  assert.equal(persisted?.variants[0].stockQty, 4);
+  assert.equal(adjusted.previewInventoryMovements?.[0].quantityBefore, 0);
+  assert.equal(adjusted.previewInventoryMovements?.[0].quantityAfter, 4);
+  assert.equal(saved.previewInventoryMovements?.[0].previewOnly, true);
+});
+
 test('LocalStorageMockAdapter handles checkout outcomes, refund cashback auto-reversal, validation, and simulated write errors', async () => {
   const store = createMemoryStorage();
   const svc = new LocalStorageMockAdapter(store, 0);

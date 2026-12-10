@@ -68,6 +68,22 @@ export interface Product {
   published: boolean;
   featured: boolean;
   isIllustrativeAsset: boolean;
+  previewDraft?: boolean;
+}
+
+export interface PreviewInventoryMovement {
+  id: string;
+  reference: string;
+  productId: string;
+  variantId: string;
+  sku: string;
+  delta: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  reason: string;
+  actor: string;
+  timestamp: string;
+  previewOnly: true;
 }
 
 export interface CartItem {
@@ -331,6 +347,7 @@ export interface DemoSession {
 
 export interface PersistedBusinessState {
   previewBulkCart?: CartItem[];
+  previewInventoryMovements?: PreviewInventoryMovement[];
   version: 2;
   updatedAt: string;
   products: Product[];

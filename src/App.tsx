@@ -107,12 +107,6 @@ interface StaticRouteEntry {
   render: () => React.ReactNode;
 }
 
-function DemoPortalNotice() {
-  return <p className="mb-5 rounded-xl border border-[#E4E5DC] bg-[#F5F1E5] px-4 py-3 text-xs text-[#5A6258]">
-    Demo experience only. This simulated session is not a verified account or a security authorization.
-  </p>;
-}
-
 function ServiceUnavailable({ title, message }: { title: string; message: string }) {
   const { navigate } = useRouter();
   return (
@@ -413,7 +407,6 @@ function RouteView() {
     }
     return (
       <CustomerPortalLayout>
-        <DemoPortalNotice />
         <RoleGuard portal="customer" allow={canAccessCustomerPortal(demoSession)}>
           {customerStatic ? (
             customerStatic.render()
@@ -456,7 +449,6 @@ function RouteView() {
     }
     return (
       <DistributorPortalLayout>
-        <DemoPortalNotice />
         <RoleGuard portal="distributor" allow={canAccessDistributorPortal(demoSession)}>
           {distStatic ? (
             distStatic.render()
@@ -585,7 +577,6 @@ function RouteView() {
     }
     return (
       <AdminPortalLayout>
-        <DemoPortalNotice />
         <RoleGuard portal="admin" allow={canAccessAdminPortal(demoSession)}>
           {adminRouteMap[cleanPath]()}
         </RoleGuard>
