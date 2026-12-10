@@ -82,8 +82,21 @@ async function main() {
 }
 
 main().catch(error => {
-  // Connection errors may contain secret-bearing connection information.
-  const safeMessage = error instanceof Error && /^(Set |Build the frontend|Development provisioning|PostgreSQL 18)/.test(error.message);
-  console.error(safeMessage ? error.message : 'Foundation command failed. Check PostgreSQL, migrations and account setup.');
+  const known = error instanceof Error && /^(Set |Build the frontend|Development provisioning|PostgreSQL 18)/.test(error.message);
+  if (known) {
+    console.error(error.message);
+  } else {
+    const code: string = error?.code ?? error?.errorCode ?? '';
+    const name: string = error?.constructor?.name ?? 'Error';
+    const msg: string = typeof error?.message === 'string' ? error.message : '';
+    const relation = msg.match(/relation "(\w+)" does not exist/)?.[1];
+    const unreachable = msg.includes("Can't reach database server") || msg.includes('Connection refused');
+    const detail = code === 'P1001' || unreachable ? 'Cannot reach the database server.'
+      : code === 'P1002' || msg.includes('timed out') ? 'Database connection timed out.'
+      : relation ? `Table "${relation}" does not exist. Run prisma migrate deploy.`
+      : code ? `Database error ${code}. Check migrations (prisma migrate deploy) and connectivity.`
+      : 'Unexpected startup error. Check PostgreSQL connectivity, migrations and account setup.';
+    console.error(`Startup failed [${name}${code ? ` ${code}` : ''}]: ${detail}`);
+  }
   process.exitCode = 1;
 });

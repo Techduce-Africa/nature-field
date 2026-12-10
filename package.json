@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 3100 --strictPort",
     "dev:connected": "vite --mode connected --host 127.0.0.1 --port 3100 --strictPort",
     "build:staging": "npm run db:generate && npm run build",
-    "start:staging": "tsx server/main.ts staging",
+    "start:staging": "prisma migrate deploy && tsx server/main.ts staging",
     "backend:dev": "tsx server/main.ts serve",
     "backend:provision": "tsx server/main.ts provision",
     "worker:dev": "tsx server/worker.ts",
