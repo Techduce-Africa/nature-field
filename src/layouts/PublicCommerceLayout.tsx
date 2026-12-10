@@ -29,19 +29,46 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const closeMenuRef = useRef<HTMLButtonElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const headerBagRef = useRef<HTMLButtonElement>(null);
+  const menuDialogRef = useRef<HTMLDivElement>(null);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const showFloatingCart = demo && !/^\/checkout(?:\/|$)/.test(pathname);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     closeMenuRef.current?.focus();
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(
+        menuDialogRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      ).filter((element) => element.getClientRects().length > 0);
+      if (!focusable.length) {
+        event.preventDefault();
+        closeMenuRef.current?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
-    window.addEventListener('keydown', handleEscape);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
       menuButtonRef.current?.focus();
     };
   }, [mobileMenuOpen]);
@@ -130,8 +157,10 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               ref={headerBagRef}
               type="button"
               onClick={() => navigate('/cart')}
-              aria-label={`Shopping bag with ${cartCount} items`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E5DC] bg-[#F5F1E5] px-3 py-2 text-sm font-medium text-[#1D472D] hover:bg-[#EAE3D0] cursor-pointer max-[359px]:px-2"
+              aria-label={demo ? `Shopping bag with ${cartCount} items` : 'Shopping unavailable'}
+              disabled={!demo}
+              title={demo ? undefined : 'Online ordering is not available'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E5DC] bg-[#F5F1E5] px-3 py-2 text-sm font-medium text-[#1D472D] hover:bg-[#EAE3D0] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 max-[359px]:px-2"
             >
               <ShoppingBag className="w-4 h-4" />
               <span className="tabular-nums font-mono">{cartCount}</span>
@@ -146,7 +175,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             className="fixed inset-0 bg-black/40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex h-full w-full flex-col bg-[#FFFEFA] p-5 shadow-xl">
+          <div ref={menuDialogRef} className="relative z-10 flex h-full w-full flex-col bg-[#FFFEFA] p-5 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E4E5DC] pb-4">
               <BrandMark size="sm" />
               <button
@@ -237,7 +266,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
 
       {!demo && (
         <p role="status" className="bg-[#F5F1E5] px-4 py-3 text-center text-xs text-[#1D472D]">
-          Product information, prices and availability are illustrative. Online ordering is not available.
+          Product information, prices and availability are illustrative. Online ordering and payment are unavailable; no transaction can be completed.
         </p>
       )}
       <main className="flex-1">{children}</main>
@@ -257,13 +286,15 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
           const Icon = item.icon;
           const active =
             item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
+          const unavailableCart = item.to === '/cart' && !demo;
           return (
             <button
               key={item.label}
               type="button"
               onClick={() => navigate(item.to)}
+              disabled={unavailableCart}
               className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] ${
-                active ? 'font-semibold text-[#285B3B]' : 'text-[#6B6E63]'
+                unavailableCart ? 'cursor-not-allowed text-[#9A9C94]' : active ? 'font-semibold text-[#285B3B]' : 'text-[#6B6E63]'
               }`}
               aria-current={active ? 'page' : undefined}
             >

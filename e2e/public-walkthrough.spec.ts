@@ -9,7 +9,7 @@ test('record premium public experience walkthrough', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1200);
-  await page.locator('text=Make Your Hair Blossom').waitFor();
+  await page.getByRole('heading', { name: /Make Your Hair\s*Blossom/ }).waitFor();
   await page.evaluate(() => window.scrollTo({ top: 700, behavior: 'smooth' }));
   await page.waitForTimeout(1400);
   await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight * 0.3, behavior: 'smooth' }));

@@ -1,5 +1,7 @@
 # Nature Field — Quality Assurance & Release-Candidate Verification Report
 
+> **Latest readiness status:** See §15 for the current public-facing audit on the isolated `production-readiness` branch. Earlier sections are historical evidence and do not imply that online commerce or public launch is currently approved.
+
 ## Slice 2 access review — 2026-11-25
 
 The historical report below predates the standalone access changes. Slice 2 is **not yet at its requested completion gate**: customer/distributor identity, real invitation and delivery, verified verification/reset outcomes, and a complete browser walkthrough remain unavailable or unverified.
@@ -207,3 +209,45 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 - `npx.cmd playwright test --config playwright.dashboard.config.ts e2e/dashboard-experience.spec.ts --grep "all portal dashboard screens render"`: **PASS, 3/3** at 390/768/1440. `npx.cmd playwright test --config e2e/developer-preview.config.ts --grep "admin product and inventory edits"`: **PASS, 1/1**, exercising the editor at 1440/768/390 and the full catalogue/inventory preview flow. `npm.cmd run test:developer`: **PASS, 14/14**, covering all registered screens, role switching, wholesale preview, responsive controller and product/inventory changes. `npx.cmd playwright test --config e2e/production-separation.config.ts`: **PASS, 6/6**, including the inert production `?dev=1` route, production bundle exclusion, protected routes and disabled transactions.
 - Full browser suites were rerun sequentially after initial concurrent runs timed out under CPU contention; the isolated dashboard and distributor checks and sequential reruns passed. Production separation emits expected connection-refused proxy logs for the unavailable optional local foundation API; all assertions passed and no preview API writes were observed.
 - Preview edits remain browser-tab-local and cannot create production transactions. Media upload/rights processing, compliance approval, authoritative inventory locations/reservations/thresholds, offers, publishing, live checkout, distributor prices and fulfillment workflows are not connected. No Railway deployment or commercial approval is inferred.
+
+## 15. Public client experience readiness audit
+
+### Route and journey review
+
+- Reviewed the public storefront, company/help pages, distributor information and application entry, journal/article pages, policies, catalogue/category/product/search pages, cart/checkout entry points, and customer/distributor/staff authentication entry points.
+- Production Playwright exercised **31 registered/public entry routes at 1440px**, plus **15 representative public and commerce routes at 768px and 390px**. The development-mode public regression suite also exercised its route list at 390px, 768px and 1440px.
+- Contact is now available in production with the existing phone/email links. The disconnected online form is not shown and is not represented as submitted.
+- Distributor application entry now explains that online applications are unavailable and provides a direct enquiry email; the local-only application form stays within the development preview.
+- Product catalogue/detail/search surfaces no longer offer production add-to-cart controls. Product detail gives an email enquiry action; the production shopping-bag controls are disabled and direct cart/checkout routes clearly state that no order or payment can be made.
+- Help content now accurately states that ordering, payment, delivery estimates and return terms are not active. Registration continues to validate fields but clearly reports that no account is created.
+- The mobile navigation now traps keyboard focus, closes with Escape, restores focus, and locks background scrolling while open.
+
+### Performance and responsive work
+
+- Route feature modules are lazy-loaded behind an accessible loading status. The production entry JavaScript decreased from the pre-change baseline of **794.16 kB / 212.43 kB gzip** to **316.20 kB / 93.22 kB gzip** (60.2% smaller raw, 56.1% smaller gzip). The largest deferred route module is `PublicPages` at 157.15 kB / 49.00 kB gzip; Vite no longer reports the prior >500 kB chunk warning.
+- Removed the duplicate homepage Inter stylesheet request, added Inter 300 to the shared font request, and preconnected to Google Fonts.
+- Browser route checks reported no JavaScript page errors, failed requests after fonts were allowed to load, broken image responses, or horizontal overflow in the tested viewports. The anonymous foundation-session probe intentionally returns HTTP 401; its browser resource message is expected for an unauthenticated visitor.
+- Lighthouse was not run. No hosted performance, API latency, or real-device measurements are claimed.
+
+### Verified results and evidence
+
+- `npm.cmd run lint`: **PASS** (`tsc --noEmit`).
+- `npm.cmd test`: **PASS, 22/22**.
+- `npm.cmd run build`: **PASS**. The existing Vite `__dirname` config-loader advisory remains; no chunk-size warning remains.
+- `npx.cmd playwright test --config e2e/production-separation.config.ts`: **PASS, 9/9**, including production `?dev=1` separation, anonymous/forged-role boundaries, all public routes, contact and registration feedback, and no production cart/order mutations.
+- `npx.cmd playwright test --config playwright.public-revamp.config.ts`: **PASS, 19/19**, including responsive navigation, contact presentation, search, product/cart demo interaction, image loads, reduced motion and responsive overflow.
+- `npx.cmd playwright test --config playwright.public-walkthrough.config.ts`: **PASS, 1/1**. The walkthrough's old text locator was corrected to target the split hero heading by role.
+- Production screenshots were saved in the ignored local evidence archive at `artifacts/production-readiness/`: `home`, `contact`, `shop`, `product`, `registration` and `help`, each at **1440px, 768px and 390px**. The screenshot test waits for the real route heading, fonts and images before capture.
+
+### Remaining launch blockers
+
+| Severity | Finding | Status |
+|---|---|---|
+| High | Online checkout, payment, order submission, fulfillment and delivery are not connected. Catalogue prices and availability remain illustrative. | No real purchase can be completed; do not present this as a live shop. |
+| High | Shipping, returns, privacy and terms pages explicitly remain drafts pending legal/operational approval. | Publish only after approved policy content is supplied. |
+| High | Customer registration, email verification, password recovery/reset, distributor authentication, distributor application/status and enquiry-form submission are not connected. | Existing pages report unavailable states; connected identity and notification workflows still require integration and end-to-end verification. |
+| Medium | Displayed contact channels, product facts/media/claims and response expectations have not been independently reconfirmed in this audit. | Obtain business-owner sign-off before public promotion. |
+| Medium | Hosted API behavior, production hosting, real-user authentication, external font availability under constrained networks and Lighthouse/Core Web Vitals were not tested. | Requires the approved staging environment and a separate authorized deployment/browser run. |
+| Low | Vite reports the existing `__dirname` config-loader advisory. | Non-blocking for this successful build; address in a separately scoped tooling update. |
+
+**Readiness decision:** suitable for internal UI review and public product discovery only with the existing illustrative/unavailable notices. **Not ready for a public online-commerce launch.** This work remains local to `production-readiness`; no push to `main`, Railway environment change, staging deployment or production deployment was performed.

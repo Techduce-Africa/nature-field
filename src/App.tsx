@@ -3,15 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { ArrowLeft, Compass } from 'lucide-react';
 import { AppStateProvider, useAppState } from './app/AppStateContext';
 import { isDeveloperPreview, matchRoutePattern, RouterProvider, useRouter } from './app/router';
 import { DemoControlDrawer } from './components/DemoControlDrawer';
 import { DeveloperPreview } from './features/developer/DeveloperPreview';
 import { findInspectionScreen, previewPersona } from './features/developer/screens';
-import { ConnectedAdminDashboard } from './features/admin/ConnectedAdminDashboard';
-import { ConnectedCustomerAccount } from './features/customer/ConnectedCustomerAccount';
 import { ErrorBoundary, RoleGuard } from './components/shared';
 import { Button, ToastHost } from './components/ui';
 import {
@@ -25,69 +23,63 @@ import {
   canReviewApplications,
   canReviewKyc,
 } from './domain/permissions';
-import {
-  AdminApplicationsPage,
-  AdminCustomersPage,
-  AdminDashboardPage,
-  AdminDistributorsPage,
-  AdminOrdersPage,
-  AdminProductsPage,
-} from './features/admin/AdminOpsPages';
-import {
-  AdminAuditHealthPage,
-  AdminCashbackApprovalsPage,
-  AdminCashbackLedgerPage,
-  AdminCmsPage,
-  AdminKycReviewPage,
-  AdminReferralsPage,
-  AdminSalesReportsPage,
-  AdminUsersRolesPage,
-} from './features/admin/AdminGovernancePages';
-import { CartPage, CheckoutPage, OrderConfirmationPage } from './features/commerce/CheckoutPages';
-import { ProductDetailPage, SearchPage, ShopCataloguePage } from './features/commerce/ShopPages';
-import {
-  CustomerAddressesPage,
-  CustomerOrderDetailPage,
-  CustomerOrdersPage,
-  CustomerOverviewPage,
-  CustomerProfilePage,
-} from './features/customer/CustomerPages';
-import {
-  DistributorApplicationStatusPage,
-  DistributorCashbackHistoryPage,
-  DistributorCashbackPage,
-  DistributorKycPage,
-  DistributorOrderDetailPage,
-  DistributorOrdersPage,
-  DistributorOverviewPage,
-  DistributorProfilePage,
-  DistributorReferralDetailPage,
-  DistributorReferralsPage,
-  DistributorSupportPage,
-} from './features/distributor/DistributorPages';
-import {
-  BulkCartXPage,
-  BulkOrdersXPage,
-  DistributorActivityReportsXPage,
-  ResourcesXPage,
-  WholesaleProductXPage,
-  WholesaleRulesXPage,
-  WholesaleShopXPage,
-} from './features/extensions/ExtensionsPages';
-import { HomePage } from './features/public/HomePage';
-import {
-  AboutPage,
-  ArticleDetailPage,
-  BlogPage,
-  ContactPage,
-  DistributorApplicationPage,
-  DistributorFaqPage,
-  DistributorOpportunityPage,
-  HelpPage,
-  LegacyDistributorHowItWorksRedirect,
-  PolicyPage,
-} from './features/public/PublicPages';
-import { ScreenMapPage } from './features/public/ScreenMapPage';
+const ConnectedAdminDashboard = lazy(() => import('./features/admin/ConnectedAdminDashboard').then((module) => ({ default: module.ConnectedAdminDashboard })));
+const ConnectedCustomerAccount = lazy(() => import('./features/customer/ConnectedCustomerAccount').then((module) => ({ default: module.ConnectedCustomerAccount })));
+const AdminApplicationsPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminApplicationsPage })));
+const AdminCustomersPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminCustomersPage })));
+const AdminDashboardPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminDashboardPage })));
+const AdminDistributorsPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminDistributorsPage })));
+const AdminOrdersPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminOrdersPage })));
+const AdminProductsPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminProductsPage })));
+const AdminAuditHealthPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminAuditHealthPage })));
+const AdminCashbackApprovalsPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminCashbackApprovalsPage })));
+const AdminCashbackLedgerPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminCashbackLedgerPage })));
+const AdminCmsPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminCmsPage })));
+const AdminKycReviewPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminKycReviewPage })));
+const AdminReferralsPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminReferralsPage })));
+const AdminSalesReportsPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminSalesReportsPage })));
+const AdminUsersRolesPage = lazy(() => import('./features/admin/AdminGovernancePages').then((module) => ({ default: module.AdminUsersRolesPage })));
+const CartPage = lazy(() => import('./features/commerce/CheckoutPages').then((module) => ({ default: module.CartPage })));
+const CheckoutPage = lazy(() => import('./features/commerce/CheckoutPages').then((module) => ({ default: module.CheckoutPage })));
+const OrderConfirmationPage = lazy(() => import('./features/commerce/CheckoutPages').then((module) => ({ default: module.OrderConfirmationPage })));
+const ProductDetailPage = lazy(() => import('./features/commerce/ShopPages').then((module) => ({ default: module.ProductDetailPage })));
+const SearchPage = lazy(() => import('./features/commerce/ShopPages').then((module) => ({ default: module.SearchPage })));
+const ShopCataloguePage = lazy(() => import('./features/commerce/ShopPages').then((module) => ({ default: module.ShopCataloguePage })));
+const CustomerAddressesPage = lazy(() => import('./features/customer/CustomerPages').then((module) => ({ default: module.CustomerAddressesPage })));
+const CustomerOrderDetailPage = lazy(() => import('./features/customer/CustomerPages').then((module) => ({ default: module.CustomerOrderDetailPage })));
+const CustomerOrdersPage = lazy(() => import('./features/customer/CustomerPages').then((module) => ({ default: module.CustomerOrdersPage })));
+const CustomerOverviewPage = lazy(() => import('./features/customer/CustomerPages').then((module) => ({ default: module.CustomerOverviewPage })));
+const CustomerProfilePage = lazy(() => import('./features/customer/CustomerPages').then((module) => ({ default: module.CustomerProfilePage })));
+const DistributorApplicationStatusPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorApplicationStatusPage })));
+const DistributorCashbackHistoryPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorCashbackHistoryPage })));
+const DistributorCashbackPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorCashbackPage })));
+const DistributorKycPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorKycPage })));
+const DistributorOrderDetailPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorOrderDetailPage })));
+const DistributorOrdersPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorOrdersPage })));
+const DistributorOverviewPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorOverviewPage })));
+const DistributorProfilePage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorProfilePage })));
+const DistributorReferralDetailPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorReferralDetailPage })));
+const DistributorReferralsPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorReferralsPage })));
+const DistributorSupportPage = lazy(() => import('./features/distributor/DistributorPages').then((module) => ({ default: module.DistributorSupportPage })));
+const BulkCartXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.BulkCartXPage })));
+const BulkOrdersXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.BulkOrdersXPage })));
+const DistributorActivityReportsXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.DistributorActivityReportsXPage })));
+const ResourcesXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.ResourcesXPage })));
+const WholesaleProductXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleProductXPage })));
+const WholesaleRulesXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleRulesXPage })));
+const WholesaleShopXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleShopXPage })));
+const HomePage = lazy(() => import('./features/public/HomePage').then((module) => ({ default: module.HomePage })));
+const AboutPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.AboutPage })));
+const ArticleDetailPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.ArticleDetailPage })));
+const BlogPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.BlogPage })));
+const ContactPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.ContactPage })));
+const DistributorApplicationPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorApplicationPage })));
+const DistributorFaqPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorFaqPage })));
+const DistributorOpportunityPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorOpportunityPage })));
+const HelpPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.HelpPage })));
+const LegacyDistributorHowItWorksRedirect = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.LegacyDistributorHowItWorksRedirect })));
+const PolicyPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.PolicyPage })));
+const ScreenMapPage = lazy(() => import('./features/public/ScreenMapPage').then((module) => ({ default: module.ScreenMapPage })));
 import {
   AdminPortalLayout,
   CustomerPortalLayout,
@@ -95,8 +87,9 @@ import {
   ExtensionsLayout,
 } from './layouts/PortalLayouts';
 import { PublicCommerceLayout } from './layouts/PublicCommerceLayout';
-import { AccessPage, AccessRedirect } from './features/auth/AccessPages';
-import { FoundationPanel } from './features/admin/FoundationPanel';
+const AccessPage = lazy(() => import('./features/auth/AccessPages').then((module) => ({ default: module.AccessPage })));
+const AccessRedirect = lazy(() => import('./features/auth/AccessPages').then((module) => ({ default: module.AccessRedirect })));
+const FoundationPanel = lazy(() => import('./features/admin/FoundationPanel').then((module) => ({ default: module.FoundationPanel })));
 
 declare const __NF_CONNECTED__: boolean;
 declare const __NF_DEMO__: boolean;
@@ -329,10 +322,7 @@ function RouteView() {
     if (cleanPath === '/cart' || cleanPath === '/checkout' || matchRoutePattern('/checkout/confirmation/:ref', cleanPath)) {
       return <ServiceUnavailable title="Shopping is unavailable" message="Ordering and payment are not connected. No order has been placed." />;
     }
-    if (cleanPath === '/contact') {
-      return <ServiceUnavailable title="Contact service is unavailable" message="Online enquiries are not connected. No message has been sent." />;
-    }
-    if (cleanPath === '/distributors/apply' || cleanPath === '/distributor/application-status') {
+    if (cleanPath === '/distributor/application-status') {
       return <ServiceUnavailable title="Distributor applications are unavailable" message="Applications and status checks are not connected. No application has been submitted." />;
     }
     if (cleanPath === '/screen-map' || cleanPath === '/extensions' || cleanPath.startsWith('/extensions/')) {
@@ -656,7 +646,9 @@ function ApplicationState() {
     ? previewPersona(findInspectionScreen(pathname.replace(/\/+$/, '') || '/', hash)?.portal) : undefined;
   return (
     <AppStateProvider key={preview ? initialPersona ?? 'preview' : 'application'} preview={preview} initialPersona={initialPersona}>
-      <RouteView />
+      <Suspense fallback={<main className="flex min-h-[50vh] items-center justify-center px-4"><p role="status" aria-live="polite" className="text-sm text-[#5A6258]">Loading this Nature Field page…</p></main>}>
+        <RouteView />
+      </Suspense>
       {__NF_INSPECTOR__ && preview && <DeveloperPreview />}
       {__NF_DEMO__ && <ApplicationDemoControls />}
       <ToastHost />

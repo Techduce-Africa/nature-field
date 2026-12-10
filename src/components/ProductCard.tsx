@@ -12,10 +12,12 @@ export function ProductCard({
   product,
   onOpen,
   onAddToCart,
+  orderingEnabled,
 }: {
   product: Product;
   onOpen: (slug: string) => void;
   onAddToCart: (productId: string, variantId: string) => void;
+  orderingEnabled: boolean;
 }) {
   const available = isProductAvailable(product);
   const defaultVariant = getDefaultVariant(product);
@@ -69,7 +71,7 @@ export function ProductCard({
               {defaultVariant.sizeText} · Catalogue availability
             </p>
           </div>
-          {available ? (
+          {available && orderingEnabled ? (
             <Button
               size="sm"
               onClick={() => onAddToCart(product.id, defaultVariant.id)}

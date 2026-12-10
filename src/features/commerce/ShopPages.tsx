@@ -20,6 +20,13 @@ import {
   getDefaultVariant,
 } from '../../utils/commerce';
 
+declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
+
+function isLocalPreview(simulation: boolean) {
+  return __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
+}
+
 const CATEGORIES = [
   'All',
   'Organic',
@@ -50,8 +57,9 @@ const HAIR_NEEDS = [
 
 // Shared Catalogue Experience for SC-015 (Shop) & SC-016 (Category)
 export function ShopCataloguePage({ initialCategory }: { initialCategory?: string }) {
-  const { products, addToCart } = useAppState();
+  const { products, addToCart, simulation } = useAppState();
   const { search, navigate } = useRouter();
+  const orderingEnabled = isLocalPreview(simulation);
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(initialCategory ?? 'All');
@@ -361,6 +369,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
                   product={product}
                   onOpen={(slug) => navigate(`/product/${slug}`)}
                   onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
+                  orderingEnabled={orderingEnabled}
                 />
               ))}
             </div>
@@ -408,8 +417,9 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
 
 // SC-017 Product Detail
 export function ProductDetailPage({ slug }: { slug: string }) {
-  const { products, addToCart } = useAppState();
+  const { products, addToCart, simulation } = useAppState();
   const { navigate } = useRouter();
+  const orderingEnabled = isLocalPreview(simulation);
 
   const product = products.find((p) => p.slug === slug);
 
@@ -525,7 +535,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 {formatNgn(selectedVariant.illustrativePriceNgn)}
               </p>
               <p className="mt-0.5 text-xs text-[#5A6258]">
-                Illustrative unit price · Final tax &amp; regional delivery confirmed at checkout
+                Illustrative unit price · Online ordering and delivery estimates are unavailable
               </p>
             </div>
 
@@ -552,50 +562,63 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
             </div>
 
-            {/* Quantity & Add to Cart */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <div className="inline-flex items-center rounded-lg border border-[#CFD2C4] bg-white">
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  aria-label="Decrease quantity"
-                  className="p-2.5 text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
+            {orderingEnabled ? (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="inline-flex items-center rounded-lg border border-[#CFD2C4] bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    aria-label="Decrease quantity"
+                    className="p-2.5 text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="w-10 text-center font-mono text-sm font-semibold tabular-nums">
+                    {qty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQty((q) => Math.min(20, q + 1))}
+                    aria-label="Increase quantity"
+                    className="p-2.5 text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+                <Button
+                  size="lg"
+                  className="flex-1"
+                  disabled={!selectedVariant.inStock}
+                  onClick={() => addToCart(product.id, selectedVariant.id, qty)}
                 >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="w-10 text-center font-mono text-sm font-semibold tabular-nums">
-                  {qty}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.min(20, q + 1))}
-                  aria-label="Increase quantity"
-                  className="p-2.5 text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>{selectedVariant.inStock ? 'Add to Shopping Bag' : 'Currently Out of Stock'}</span>
+                </Button>
               </div>
-
-              <Button
-                size="lg"
-                className="flex-1"
-                disabled={!selectedVariant.inStock}
-                onClick={() => addToCart(product.id, selectedVariant.id, qty)}
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>{selectedVariant.inStock ? 'Add to Shopping Bag' : 'Currently Out of Stock'}</span>
-              </Button>
-            </div>
+            ) : (
+              <div role="status" className="rounded-xl border border-[#E4E5DC] bg-[#F7F7F3] p-4">
+                <p className="text-sm font-semibold text-[#1D472D]">Online ordering is unavailable</p>
+                <p className="mt-1 text-xs leading-5 text-[#5A6258]">
+                  Product prices and catalogue availability are illustrative. No order can be placed here.
+                </p>
+                <a
+                  href={`mailto:info@naturefield.com.ng?subject=${encodeURIComponent(`Question about ${product.name}`)}`}
+                  className="mt-3 inline-flex min-h-11 items-center font-semibold text-[#285B3B] underline underline-offset-4"
+                >
+                  Email a product enquiry
+                </a>
+              </div>
+            )}
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6258]">
               <span>Hair needs: {product.hairNeeds.join(' · ')}</span>
-              <button
+              {orderingEnabled && <button
                 type="button"
                 onClick={() => navigate('/cart')}
                 className="font-semibold text-[#285B3B] hover:underline cursor-pointer"
               >
                 View Cart →
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -657,6 +680,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               product={p}
               onOpen={(s) => navigate(`/product/${s}`)}
               onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
+              orderingEnabled={orderingEnabled}
             />
           ))}
         </div>
@@ -667,8 +691,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
 // SC-018 Global Search
 export function SearchPage() {
-  const { products, articles, addToCart } = useAppState();
+  const { products, articles, addToCart, simulation } = useAppState();
   const { navigate } = useRouter();
+  const orderingEnabled = isLocalPreview(simulation);
   const [query, setQuery] = useState('');
 
   const matchingProducts = filterAndSortProducts(products, { query });
@@ -723,6 +748,7 @@ export function SearchPage() {
                     product={p}
                     onOpen={(s) => navigate(`/product/${s}`)}
                     onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
+                    orderingEnabled={orderingEnabled}
                   />
                 ))}
               </div>

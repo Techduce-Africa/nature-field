@@ -5,6 +5,9 @@ import { useRouter } from '../../app/router';
 import { formatNgn, getDefaultVariant, getStartingPriceNgn, isProductAvailable } from '../../utils/commerce';
 import './home.css';
 
+declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
+
 const CATEGORIES = [
   { name: 'Organic', route: 'Organic', image: '/assets/catalog/miracle-oil.jpg', description: 'Botanical care for hair and scalp.' },
   { name: 'Hair Shampoo', route: 'Hair Shampoo', image: '/assets/catalog/shampoo.jpg', description: 'A thoughtful start to washday.' },
@@ -26,7 +29,7 @@ const FAQS = [
   },
   {
     question: 'Do you ship outside Lagos?',
-    answer: 'Delivery coverage and timing are confirmed at checkout. Shipping availability for other states is subject to the approved delivery service.',
+    answer: 'Online ordering is not available, and delivery coverage or timing has not been confirmed. Contact Nature Field directly for current information.',
   },
   {
     question: 'What ingredients do Nature Field products use?',
@@ -40,7 +43,8 @@ const FAQS = [
 
 export function HomePage() {
   const { navigate } = useRouter();
-  const { products, addToCart } = useAppState();
+  const { products, addToCart, simulation } = useAppState();
+  const orderingEnabled = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
   const [openFaq, setOpenFaq] = useState(0);
   const [leadEmail, setLeadEmail] = useState('');
   const [leadSubmitted, setLeadSubmitted] = useState(false);
@@ -260,7 +264,7 @@ export function HomePage() {
                             {product.variants.length > 1 && <small className="home-product-variant">Adds {variant.label}</small>}
                           </span>
                         )}
-                        {variant && isProductAvailable(product) ? (
+                        {variant && isProductAvailable(product) && orderingEnabled ? (
                           <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>
                             Add <span aria-hidden="true">+</span>
                           </button>
@@ -360,7 +364,9 @@ export function HomePage() {
           <p className="home-eyebrow">Stay close to the journey</p>
           <h2 className="home-heading">Join the Nature Field <em>family.</em></h2>
           <p>Newsletter sign-up is not connected yet. Your email will not be saved or sent.</p>
-          {leadSubmitted ? (
+          {!orderingEnabled ? (
+            <p className="home-newsletter-status" role="status">Newsletter sign-up is unavailable. No email address will be collected or sent.</p>
+          ) : leadSubmitted ? (
             <p className="home-newsletter-status" role="status">Sign-up is unavailable. Your email was not saved or sent.</p>
           ) : (
             <form className="home-newsletter" onSubmit={(event) => { event.preventDefault(); setLeadEmail(''); setLeadSubmitted(true); }}>

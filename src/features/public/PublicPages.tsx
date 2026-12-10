@@ -32,6 +32,13 @@ import {
   validateDistributorApplication,
 } from '../../utils/validation';
 
+declare const __NF_DEMO__: boolean;
+declare const __NF_INSPECTOR__: boolean;
+
+function isLocalPreview(simulation: boolean) {
+  return __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
+}
+
 // SC-002 About Us
 export function AboutPage() {
   const { navigate } = useRouter();
@@ -134,7 +141,8 @@ export function AboutPage() {
 
 // SC-003 Contact
 export function ContactPage() {
-  const { submitSupportTicket, isBusy, lastError, clearError } = useAppState();
+  const { submitSupportTicket, isBusy, lastError, clearError, simulation } = useAppState();
+  const preview = isLocalPreview(simulation);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
@@ -167,7 +175,9 @@ export function ContactPage() {
             Let us help you find the right next step.
           </h1>
           <p className="mt-6 max-w-2xl text-sm leading-7 text-[#DDE5D5]">
-            Send a product, order or distributor enquiry. This preview records the message locally and does not send to a CRM or email service.
+            {preview
+              ? 'Developer preview only: enquiries are recorded locally in this browser and are not sent to staff, a CRM or an email service.'
+              : 'For product or distributor questions, use the direct phone and email details below. Website enquiries are not connected, and no message will be sent or stored.'}
           </p>
         </div>
       </section>
@@ -188,13 +198,29 @@ export function ContactPage() {
             <div className="border-t border-[#E4E5DC] pt-6">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6F734B]">Response status</p>
               <p className="mt-3 text-sm leading-7 text-[#5A6258]">
-                Live contact channels, response hours and CRM handoff are not connected in this development experience.
+                {preview
+                  ? 'Phone, email and CRM handoff are not connected to this local development experience.'
+                  : 'Response hours and CRM handoff are not confirmed. For a direct enquiry, call or email using the contact details above.'}
               </p>
             </div>
           </aside>
 
           <div>
-          {submittedRef ? (
+          {!preview ? (
+            <div role="status" className="rounded-2xl border border-[#E4E5DC] bg-white p-6 sm:p-8">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6F734B]">Online enquiries</p>
+              <h2 className="mt-2 font-editorial text-2xl font-semibold text-[#1D472D]">Contact us directly</h2>
+              <p className="mt-3 text-sm leading-7 text-[#5A6258]">
+                The website form is unavailable because no enquiry service is connected. Nothing you enter here would reach the team.
+              </p>
+              <a
+                href="mailto:info@naturefield.com.ng"
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-[#285B3B] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1D472D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+              >
+                Email Nature Field
+              </a>
+            </div>
+          ) : submittedRef ? (
             <div className="rounded-[12px] border border-[#B7E4C7] bg-[#ECFDF3] p-8 space-y-3">
               <div className="flex items-center gap-2 text-[#156839]">
                 <CheckCircle2 className="w-5 h-5" />
@@ -337,25 +363,25 @@ export function HelpPage() {
       topic: 'Ordering',
       question: 'How do I place an order on the Nature Field Storefront?',
       answer:
-        'Browse the Shop, select your preferred product variant and size, add items to your cart, and proceed to Checkout. Order summaries and shipping options are presented before final submission.',
+        'Online ordering is not available yet. The catalogue is for product discovery only, and the website cannot accept or submit an order. Contact Nature Field directly for product enquiries.',
     },
     {
       topic: 'Payment',
       question: 'When is payment considered confirmed?',
       answer:
-        'Payment confirmation occurs upon successful processor callback. Once confirmed, orders transition immediately to processing and are tracked under Order Confirmation and your Customer Account.',
+        'Online payment is not available. No payment is accepted and no order is created through this website.',
     },
     {
       topic: 'Delivery',
       question: 'What delivery methods are available?',
       answer:
-        'Approved delivery methods and coverage will be shown during checkout. Final coverage, estimates and fees depend on the configured delivery service.',
+        'Delivery methods, coverage, fees and timing have not been confirmed for online orders. The website does not provide delivery estimates.',
     },
     {
       topic: 'Returns',
       question: 'Can unopened items be returned?',
       answer:
-        'The approved returns process will be published before launch. Review the Returns and Refunds Policy and contact customer support for current guidance.',
+        'The Returns and Refunds policy is still a draft awaiting approval. No return or refund terms are currently promised by this website.',
     },
   ];
 
@@ -364,9 +390,9 @@ export function HelpPage() {
       <section className="bg-[#1D472D] text-white">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A4B07C]">Help Centre</p>
-          <h1 className="mt-4 max-w-3xl font-editorial text-5xl font-medium leading-[1] sm:text-6xl">Clear answers for your order.</h1>
+          <h1 className="mt-4 max-w-3xl font-editorial text-5xl font-medium leading-[1] sm:text-6xl">Product and service information.</h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-[#DDE5D5]">
-            Find practical guidance on shopping, payment states, delivery and returns.
+            Online ordering and payment are not available. Read the current service limitations and product guidance below.
           </p>
         </div>
       </section>
@@ -565,8 +591,9 @@ export function DistributorFaqPage() {
 
 // SC-008 Distributor Application
 export function DistributorApplicationPage() {
-  const { submitDistributorApplication, isBusy, lastError, clearError } = useAppState();
+  const { submitDistributorApplication, isBusy, lastError, clearError, simulation } = useAppState();
   const { navigate } = useRouter();
+  const preview = isLocalPreview(simulation);
 
   const [applicantName, setApplicantName] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -616,16 +643,33 @@ export function DistributorApplicationPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A4B07C]">Distributor application</p>
           <h1 className="mt-4 font-editorial text-4xl font-medium sm:text-5xl">Tell us about your business.</h1>
           <p className="mt-4 max-w-2xl text-sm leading-7 text-[#DDE5D5]">
-            Submit your identity, business name and operating territory to create a local demonstration reference.
+            {preview
+              ? 'Developer preview only: enter sample details to create a local demonstration reference.'
+              : 'Online applications are not connected. Contact Nature Field directly to ask about the distributor programme.'}
           </p>
         </div>
       </section>
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <p role="status" className="mb-5 rounded-xl border border-[#F7D89C] bg-[#FEF6E7] p-4 text-sm text-[#704607]">
-        Demonstration only: applications are stored locally in this browser and are not submitted for real review.
-      </p>
+      {preview ? (
+        <p role="status" className="mb-5 rounded-xl border border-[#F7D89C] bg-[#FEF6E7] p-4 text-sm text-[#704607]">
+          Demonstration only: applications are stored locally in this browser and are not submitted for real review.
+        </p>
+      ) : (
+        <div role="status" className="rounded-2xl border border-[#E4E5DC] bg-white p-6 sm:p-8">
+          <h2 className="font-editorial text-2xl font-semibold text-[#1D472D]">Applications are not open online</h2>
+          <p className="mt-3 text-sm leading-7 text-[#5A6258]">
+            No application can be submitted or tracked through this website. The programme terms and review process require approval.
+          </p>
+          <a
+            href="mailto:info@naturefield.com.ng?subject=Distributor%20programme%20enquiry"
+            className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-[#285B3B] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1D472D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]"
+          >
+            Ask about the programme
+          </a>
+        </div>
+      )}
 
-      {createdRef ? (
+      {preview && createdRef ? (
         <div className="rounded-2xl border border-[#B7E4C7] bg-[#ECFDF3] p-6 space-y-4">
           <div className="flex items-center gap-2 text-[#156839]">
             <CheckCircle2 className="w-6 h-6" />
@@ -645,7 +689,7 @@ export function DistributorApplicationPage() {
             </Button>
           </div>
         </div>
-      ) : (
+      ) : preview ? (
         <form
           onSubmit={handleSubmit}
           className="rounded-2xl border border-[#E4E5DC] bg-white p-6 sm:p-8 space-y-5"
@@ -773,7 +817,7 @@ export function DistributorApplicationPage() {
             Submit Distributor Application
           </Button>
         </form>
-      )}
+      ) : null}
       </div>
     </main>
   );
@@ -895,8 +939,9 @@ export function BlogPage() {
 
 // SC-010 Article Detail
 export function ArticleDetailPage({ slug }: { slug: string }) {
-  const { articles, products, addToCart } = useAppState();
+  const { articles, products, addToCart, simulation } = useAppState();
   const { navigate } = useRouter();
+  const orderingEnabled = isLocalPreview(simulation);
   const article = articles.find((a) => a.slug === slug);
 
   if (!article) {
@@ -964,6 +1009,7 @@ export function ArticleDetailPage({ slug }: { slug: string }) {
                 product={p}
                 onOpen={(s) => navigate(`/product/${s}`)}
                 onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
+                orderingEnabled={orderingEnabled}
               />
             ))}
           </div>

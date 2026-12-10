@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readdir, readFile } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 const demoSession = {
@@ -11,6 +12,48 @@ const demoSession = {
   staffUserId: 'stf-admin',
   loggedInAt: '2026-01-01T00:00:00.000Z',
 };
+
+const publicRoutes = [
+  '/',
+  '/about',
+  '/contact',
+  '/help',
+  '/distributors',
+  '/distributors/how-it-works',
+  '/distributors/faq',
+  '/distributors/apply',
+  '/learn',
+  '/learn/moisture-retention-loc-guide',
+  '/policies/shipping',
+  '/policies/returns',
+  '/policies/privacy',
+  '/policies/terms',
+  '/shop',
+  '/shop/category/Organic',
+  '/shop/category/Hair%20Shampoo',
+  '/product/nature-field-shampoo',
+  '/search',
+  '/cart',
+  '/checkout',
+  '/checkout/confirmation/NF-DEMO-UNAVAILABLE',
+  '/account/auth',
+  '/account/auth?view=register',
+  '/account/auth?view=verify',
+  '/account/recover-password',
+  '/account/recover-password?view=reset&token=demo',
+  '/distributor/auth',
+  '/distributor/auth?view=invite',
+  '/distributor/application-status?reference=NF-DEMO',
+  '/admin/auth',
+];
+
+async function stubUnavailableSession(page: import('@playwright/test').Page) {
+  await page.route('**/api/foundation/v1/session', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' }),
+  }));
+}
 
 test('production cannot activate the local developer inspector', async ({ page }) => {
   await page.goto('/?dev=1');
@@ -37,6 +80,7 @@ test('the production bundle excludes demo authority controls and adapters', asyn
 
 for (const width of [390, 768, 1440]) {
   test(`production storefront and access pages at ${width}px`, async ({ page }) => {
+    await stubUnavailableSession(page);
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(session => {
       localStorage.setItem('nf.v2.demo_session', JSON.stringify(session));
@@ -53,8 +97,8 @@ for (const width of [390, 768, 1440]) {
       else {
         await expect(page.getByRole('navigation', { name: 'Main storefront navigation' }))
           .toHaveCount(width >= 1024 ? 1 : 0);
-        await expect(page.getByText('Online ordering is not available.', { exact: false })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Shopping bag with 0 items' })).toBeVisible();
+        await expect(page.getByText('Online ordering and payment are unavailable', { exact: false })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Shopping unavailable' })).toBeDisabled();
         await expect(page.getByLabel('Newsletter email address')).toHaveCount(0);
       }
       await expect(page.getByRole('button', { name: 'Open Demo Controls and Role Switcher' })).toHaveCount(0);
@@ -78,11 +122,154 @@ for (const width of [390, 768, 1440]) {
 
     if (width < 1024) {
       await page.goto('/');
-      await page.getByRole('button', { name: 'Open navigation menu' }).click();
+      const menuTrigger = page.getByRole('button', { name: 'Open navigation menu' });
+      await menuTrigger.click();
+      const menu = page.getByRole('dialog', { name: 'Main navigation' });
+      await expect(menu).toBeVisible();
+      await expect.poll(() => page.locator('body').evaluate(body => body.style.overflow)).toBe('hidden');
       await expect(page.getByRole('button', { name: '60-Screen Register' })).toHaveCount(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(menu.getByRole('button', { name: 'Business Admin Portal' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(menuTrigger).toBeFocused();
+      expect(await page.locator('body').evaluate(body => body.style.overflow)).toBe('');
     }
   });
 }
+
+test('all registered public-facing routes render without overflow or broken images', async ({ page }) => {
+  test.setTimeout(120_000);
+  await stubUnavailableSession(page);
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const failedRequests: string[] = [];
+  const imageFailures: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.text().includes('401 (Unauthorized)')) {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText ?? 'failed'}`));
+  page.on('response', response => {
+    if (response.request().resourceType() === 'image' && response.status() >= 400) {
+      imageFailures.push(`${response.status()} ${response.url()}`);
+    }
+  });
+
+  const checkResponsiveRoutes = ['/','/about','/contact','/help','/distributors','/distributors/apply','/learn','/shop','/shop/category/Organic','/product/nature-field-shampoo','/search','/cart','/checkout','/account/auth?view=register','/policies/returns'];
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const routes = width === 1440 ? publicRoutes : checkResponsiveRoutes;
+    for (const route of routes) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      )).toBe(0);
+      await page.locator('img').evaluateAll(images => {
+        images.forEach(image => image.setAttribute('loading', 'eager'));
+      });
+      await page.evaluate(async () => {
+        await Promise.all(Array.from(document.images, image => image.decode().catch(() => undefined)));
+      });
+      const brokenImages = await page.evaluate(() =>
+        Array.from(document.images)
+          .filter(image => !image.complete || image.naturalWidth === 0)
+          .map(image => image.src)
+      );
+      expect(brokenImages, `${route} at ${width}px`).toEqual([]);
+    }
+  }
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+  expect(imageFailures).toEqual([]);
+});
+
+test('public browser evidence at desktop, tablet and mobile sizes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await stubUnavailableSession(page);
+  const evidenceDir = path.resolve('artifacts', 'production-readiness');
+  mkdirSync(evidenceDir, { recursive: true });
+
+  const screens = [
+    ['home', '/', /Make Your Hair\s*Blossom/],
+    ['contact', '/contact', 'Let us help you find the right next step.'],
+    ['shop', '/shop', 'Natural care, thoughtfully made'],
+    ['product', '/product/nature-field-shampoo', 'Nature Field Shampoo'],
+    ['registration', '/account/auth?view=register', 'Create your account'],
+    ['help', '/help', 'Product and service information.'],
+  ] as const;
+  for (const [label, route, heading] of screens) {
+    for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(route);
+      await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('img').evaluateAll(images => {
+        images.forEach(image => image.setAttribute('loading', 'eager'));
+      });
+      await page.evaluate(async () => {
+        await Promise.all(Array.from(document.images, image => image.decode().catch(() => undefined)));
+      });
+      await page.screenshot({
+        path: path.join(evidenceDir, `${label}-${width}.png`),
+        fullPage: true,
+      });
+    }
+  }
+});
+
+test('production keeps contact, registration and shopping limitations actionable and truthful', async ({ page }) => {
+  test.setTimeout(60_000);
+  await stubUnavailableSession(page);
+
+  await page.goto('/contact');
+  await expect(page.getByRole('heading', { name: 'Contact us directly' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Email Nature Field' })).toHaveAttribute('href', 'mailto:info@naturefield.com.ng');
+  await expect(page.getByRole('complementary').getByRole('link', { name: '+234 818 009 2300' })).toHaveAttribute('href', 'tel:+2348180092300');
+  await expect(page.getByRole('button', { name: 'Submit Enquiry' })).toHaveCount(0);
+
+  await page.goto('/distributors/apply');
+  await expect(page.getByRole('heading', { name: 'Applications are not open online' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ask about the programme' })).toHaveAttribute('href', /mailto:/);
+  await expect(page.getByRole('button', { name: 'Submit Distributor Application' })).toHaveCount(0);
+
+  await page.goto('/account/auth?view=register');
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert').first()).toContainText('Enter your full name');
+  await page.getByLabel('Full name').fill('Sample Customer');
+  await page.getByLabel('Email address').fill('customer@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('sample-password-1');
+  await page.locator('#customer-confirm').fill('sample-password-1');
+  await page.getByRole('checkbox').first().check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('Account creation is not enabled. No account was created.');
+
+  await page.goto('/help');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByText(/Online ordering is not available yet/)).toBeVisible();
+  await page.getByRole('button', { name: 'Payment', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/No payment is accepted and no order is created/)).toBeVisible();
+
+  await page.goto('/shop');
+  await expect(page.getByRole('button', { name: /^Add .+ to cart$/ })).toHaveCount(0);
+  await page.goto('/product/nature-field-shampoo');
+  await expect(page.getByText('Online ordering is unavailable')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Shopping Bag' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Email a product enquiry' })).toHaveAttribute('href', /mailto:/);
+
+  for (const route of ['/cart', '/checkout', '/checkout/confirmation/NF-DEMO-UNAVAILABLE']) {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: 'Shopping is unavailable' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Place order|Pay now/i })).toHaveCount(0);
+  }
+});
 
 test('forged demo roles cannot enter protected routes or submit simulated transactions', async ({ page }) => {
   await page.route('**/api/foundation/v1/session', route => route.fulfill({
@@ -115,8 +302,8 @@ test('forged demo roles cannot enter protected routes or submit simulated transa
     ['/checkout', 'Shopping is unavailable'],
     ['/checkout/confirmation/fake', 'Shopping is unavailable'],
     ['/checkout//confirmation/fake', 'Shopping is unavailable'],
-    ['/contact', 'Contact service is unavailable'],
-    ['/distributors/apply', 'Distributor applications are unavailable'],
+    ['/contact', 'Contact us directly'],
+    ['/distributors/apply', 'Applications are not open online'],
     ['/distributor/application-status?reference=anything', 'Distributor applications are unavailable'],
     ['/extensions/wholesale-shop', 'Page unavailable'],
     ['/screen-map', 'Page unavailable'],
@@ -126,8 +313,7 @@ test('forged demo roles cannot enter protected routes or submit simulated transa
     await expect(page.getByRole('button', { name: /Place order|Submit enquiry|Submit application|Super Admin/i })).toHaveCount(0);
   }
   await page.goto('/shop');
-  await page.getByRole('button', { name: /^Add .+ to cart$/ }).first().click();
-  await expect(page.getByText('Shopping is unavailable', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Shopping bag with 0 items' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Add .+ to cart$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Shopping unavailable' })).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem('nf.v2.business_state'))).toBeNull();
 });
