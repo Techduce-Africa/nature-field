@@ -68,6 +68,7 @@ const ResourcesXPage = lazy(() => import('./features/extensions/ExtensionsPages'
 const WholesaleProductXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleProductXPage })));
 const WholesaleRulesXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleRulesXPage })));
 const WholesaleShopXPage = lazy(() => import('./features/extensions/ExtensionsPages').then((module) => ({ default: module.WholesaleShopXPage })));
+const GetStartedPage = lazy(() => import('./features/public/GetStartedPage').then((module) => ({ default: module.GetStartedPage })));
 const HomePage = lazy(() => import('./features/public/HomePage').then((module) => ({ default: module.HomePage })));
 const AboutPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.AboutPage })));
 const ArticleDetailPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.ArticleDetailPage })));
@@ -208,6 +209,7 @@ function usePublicPageMeta(pathname: string) {
 
 const PUBLIC_AND_COMMERCE_ROUTES: StaticRouteEntry[] = [
   { path: '/', render: () => <HomePage /> },
+  { path: '/get-started', render: () => <GetStartedPage /> },
   { path: '/about', render: () => <AboutPage /> },
   { path: '/contact', render: () => <ContactPage /> },
   { path: '/help', render: () => <HelpPage /> },
