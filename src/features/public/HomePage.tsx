@@ -17,9 +17,9 @@ const CATEGORIES = [
 ];
 
 const HERO_IMAGES = [
-  { src: '/assets/revamp/nf-source-1.jpg', description: 'Woman with natural afro hair' },
-  { src: '/assets/revamp/campaign-locs.jpg', description: 'Woman with locs' },
-  { src: '/assets/revamp/natural-curls-botanical.jpg', description: 'Woman with natural curls beside greenery' },
+  { src: '/assets/revamp/hero-afro.jpg', description: 'Black woman with natural afro hair smiling' },
+  { src: '/assets/revamp/campaign-braids.jpg', description: 'Black woman with braids' },
+  { src: '/assets/revamp/hero-natural-hair.jpg', description: 'Black woman with natural textured hair' },
 ];
 
 const FAQS = [
@@ -56,7 +56,7 @@ export function HomePage() {
 
   const publishedProducts = products.filter((product) => product.published);
   const selectedProducts = publishedProducts.filter((product) => product.featured);
-  const featuredProducts = (selectedProducts.length ? selectedProducts : publishedProducts).slice(0, 4);
+  const featuredProducts = (selectedProducts.length ? selectedProducts : publishedProducts).slice(0, 8);
 
   const washDayShampoos = publishedProducts.filter(p => p.category === 'Hair Shampoo').slice(0, 2);
   const washDayConditioners = publishedProducts.filter(p => p.category === 'Hair Conditioner').slice(0, 2);
@@ -131,6 +131,18 @@ export function HomePage() {
       {/* Hero — text first (above image on mobile), side-by-side on desktop */}
       <section className="home-hero" aria-labelledby="home-hero-heading">
         <div className="home-hero-copy">
+          {/* Decorative botanical elements */}
+          <div className="home-hero-deco" aria-hidden="true">
+            <svg className="home-hero-circle" viewBox="0 0 500 500" fill="none">
+              <circle cx="250" cy="250" r="220" stroke="#1d472d" strokeWidth="1" opacity="0.15" />
+              <circle cx="250" cy="250" r="168" stroke="#1d472d" strokeWidth="0.6" strokeDasharray="6 10" opacity="0.1" />
+              <circle cx="250" cy="250" r="110" stroke="#1d472d" strokeWidth="0.4" opacity="0.08" />
+            </svg>
+            <svg className="home-hero-leaf" viewBox="0 0 60 90" fill="none">
+              <path d="M30 90C30 90 0 60 0 30C0 13 13 0 30 0C47 0 60 13 60 30C60 60 30 90 30 90Z" fill="#1d472d" opacity="0.08" />
+              <path d="M30 0 L30 90" stroke="#1d472d" strokeWidth="0.5" opacity="0.1" />
+            </svg>
+          </div>
           <div className="home-hero-inner">
             <div>
               <p className="home-eyebrow">New Nature Beauty Cosmetics Ltd</p>
@@ -152,6 +164,9 @@ export function HomePage() {
           </div>
         </div>
         <div className="home-hero-image">
+          <div className="home-hero-floats" aria-hidden="true">
+            <span /><span /><span /><span /><span />
+          </div>
           {HERO_IMAGES.map((image, index) => (
             <div key={image.src} className={`home-hero-frame${index === heroImage ? ' is-active' : ''}`} aria-hidden="true">
               <img
@@ -298,7 +313,7 @@ export function HomePage() {
           <div className="home-wrap">
             <div className="home-washday-grid">
               <div className="home-washday-image home-reveal-image" data-home-reveal>
-                <img src="/assets/revamp/washday.jpg" alt="Wash day ritual" loading="lazy" />
+                <img src="/assets/revamp/natural-curls-portrait.jpg" alt="Black woman with natural curls on wash day" loading="lazy" />
               </div>
               <div>
                 <div data-home-reveal>
@@ -315,10 +330,10 @@ export function HomePage() {
                   </div>
                 </div>
                 <div className="home-sm-products">
-                  {washDayProducts.map(product => {
+                  {washDayProducts.map((product, i) => {
                     const variant = product.variants.length ? getDefaultVariant(product) : undefined;
                     return (
-                      <article key={product.id} className="home-sm-card">
+                      <article key={product.id} className="home-sm-card" data-home-reveal style={{ '--reveal-delay': `${i * 0.1}s` } as React.CSSProperties}>
                         <button type="button" className="home-sm-card-image" onClick={() => navigate(`/product/${product.slug}`)} aria-label={`View ${product.name}`}>
                           <img src={product.image} alt={product.name} loading="lazy"
                             onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg'; }} />
@@ -357,10 +372,10 @@ export function HomePage() {
                 </button>
               </div>
               <div className="home-sm-products home-scalp-products">
-                {scalpCareProducts.map(product => {
+                {scalpCareProducts.map((product, i) => {
                   const variant = product.variants.length ? getDefaultVariant(product) : undefined;
                   return (
-                    <article key={product.id} className="home-sm-card">
+                    <article key={product.id} className="home-sm-card" data-home-reveal style={{ '--reveal-delay': `${i * 0.08}s` } as React.CSSProperties}>
                       <button type="button" className="home-sm-card-image" onClick={() => navigate(`/product/${product.slug}`)} aria-label={`View ${product.name}`}>
                         <img src={product.image} alt={product.name} loading="lazy"
                           onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg'; }} />
@@ -531,7 +546,7 @@ export function HomePage() {
         <div className="home-wrap">
           <div className="home-distributor-grid">
             <div className="home-distributor-image home-reveal-image" data-home-reveal>
-              <img src="/assets/revamp/salon.jpg" alt="Nature Field distributor programme" loading="lazy" />
+              <img src="/assets/revamp/nf-source-2.jpg" alt="Professional Black female hair stylist with natural hair" loading="lazy" />
             </div>
             <div data-home-reveal>
               <p className="home-eyebrow">Partner Network</p>

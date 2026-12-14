@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
 import { useAppState } from '../app/AppStateContext';
 import { useRouter } from '../app/router';
 import { BrandMark } from '../components/BrandMark';
@@ -33,6 +33,8 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const [cartVersion, setCartVersion] = useState(0);
   const refreshCart = useCallback(() => setCartVersion(v => v + 1), []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openPanel, setOpenPanel] = useState<null | 'shop' | 'needs' | 'distributors'>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const [cookieConsent, setCookieConsent] = useState<string | null>(() => {
     try { return localStorage.getItem('nf-cookie-consent'); } catch { return null; }
   });
@@ -106,6 +108,22 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
     };
   }, [mobileMenuOpen]);
 
+  const togglePanel = (panel: 'shop' | 'needs' | 'distributors') =>
+    setOpenPanel(prev => prev === panel ? null : panel);
+
+  useEffect(() => { setOpenPanel(null); }, [pathname]);
+
+  useEffect(() => {
+    if (!openPanel) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) setOpenPanel(null);
+    };
+    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenPanel(null); };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => { document.removeEventListener('mousedown', handleOutside); document.removeEventListener('keydown', handleKey); };
+  }, [openPanel]);
+
   const handleNewsletterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValidEmail(newsletterEmail)) {
@@ -121,7 +139,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
     <div className={`storefront-layout min-h-screen flex flex-col bg-[#FFFEFA] text-[#252B25] pb-[var(--storefront-nav-height)] ${pathname === '/' ? 'public-home-layout' : ''}`}>
       <StorageRecoveryNotice />
 
-      <header className="sticky top-0 z-30 border-b border-[#E4E5DC] bg-[#FFFEFA]/95 backdrop-blur-sm">
+      <header ref={headerRef} className="relative sticky top-0 z-30 border-b border-[#E4E5DC] bg-[#FFFEFA]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-[calc(var(--storefront-header-height)-1px)] max-w-7xl items-center justify-between gap-4 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:px-6">
           <div className="flex items-center gap-3 shrink-0 max-[359px]:gap-1">
             <button
@@ -143,63 +161,180 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </button>
           </div>
 
-          <nav aria-label="Main storefront navigation" className="hidden xl:flex items-center gap-6">
+          <nav aria-label="Main storefront navigation" className="hidden xl:flex items-center gap-0.5">
+            {/* Home */}
             <button type="button" onClick={() => navigate('/')}
-              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname === '/' ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              className={`inline-flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${pathname === '/' ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}
+              aria-current={pathname === '/' ? 'page' : undefined}>
               Home
             </button>
-            <button type="button" onClick={() => navigate('/shop')}
-              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/shop') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
-              Shop
+
+            {/* Shop = link + chevron */}
+            <div className="flex items-center">
+              <button type="button" onClick={() => navigate('/shop')}
+                className={`inline-flex h-11 items-center rounded-md pl-3 pr-1 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/shop') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
+                Shop
+              </button>
+              <button type="button" onClick={() => togglePanel('shop')}
+                aria-expanded={openPanel === 'shop'} aria-controls="nav-panel-shop" aria-label="Shop menu"
+                className="inline-flex h-11 w-7 items-center justify-center rounded-md text-[#252B25] hover:bg-[#F5F1E5] transition-colors">
+                <ChevronDown size={15} className={`transition-transform duration-200 ${openPanel === 'shop' ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Haircare Needs = button only */}
+            <button type="button" onClick={() => togglePanel('needs')}
+              aria-expanded={openPanel === 'needs'} aria-controls="nav-panel-needs"
+              className={`inline-flex h-11 items-center gap-1 rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${openPanel === 'needs' ? 'bg-[#F5F1E5] font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
+              Haircare Needs
+              <ChevronDown size={15} className={`transition-transform duration-200 ${openPanel === 'needs' ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
-            <div className="relative group">
-              <button type="button" aria-haspopup="true"
-                className="flex items-center gap-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#252B25] hover:text-[#285B3B]">
-                Haircare Needs <ChevronDown size={14} className="transition-transform duration-200 group-hover:rotate-180" aria-hidden="true" />
+
+            {/* Distributors = link + chevron */}
+            <div className="flex items-center">
+              <button type="button" onClick={() => navigate('/distributors')}
+                className={`inline-flex h-11 items-center rounded-md pl-3 pr-1 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/distributor') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
+                Distributors
               </button>
-              <div className="invisible group-hover:visible opacity-0 group-hover:opacity-100 absolute top-full left-1/2 -translate-x-1/2 mt-3 w-52 rounded-2xl bg-[#FFFEFA] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-[#E4E5DC] p-1.5 z-50 transition-all duration-200">
-                {[
-                  { label: 'Hair Shampoo', to: '/shop/category/Hair%20Shampoo' },
-                  { label: 'Hair Conditioner', to: '/shop/category/Hair%20Conditioner' },
-                  { label: 'Hair Cream', to: '/shop/category/Hair%20Cream' },
-                  { label: 'Organic', to: '/shop/category/Organic' },
-                  { label: 'Styling Gel', to: '/shop/category/Styling%20%26%20Care' },
-                  { label: 'All products', to: '/shop' },
-                ].map(item => (
-                  <button key={item.label} type="button" onClick={() => navigate(item.to)}
-                    className="w-full px-4 py-2.5 text-left text-sm text-[#252B25] rounded-xl hover:bg-[#F5F1E5] hover:text-[#285B3B] transition-colors">
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="relative group">
-              <button type="button" aria-haspopup="true"
-                className={`flex items-center gap-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/distributor') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
-                Distributors <ChevronDown size={14} className="transition-transform duration-200 group-hover:rotate-180" aria-hidden="true" />
+              <button type="button" onClick={() => togglePanel('distributors')}
+                aria-expanded={openPanel === 'distributors'} aria-controls="nav-panel-distributors" aria-label="Distributors menu"
+                className="inline-flex h-11 w-7 items-center justify-center rounded-md text-[#252B25] hover:bg-[#F5F1E5] transition-colors">
+                <ChevronDown size={15} className={`transition-transform duration-200 ${openPanel === 'distributors' ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
-              <div className="invisible group-hover:visible opacity-0 group-hover:opacity-100 absolute top-full left-1/2 -translate-x-1/2 mt-3 w-56 rounded-2xl bg-[#FFFEFA] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-[#E4E5DC] p-1.5 z-50 transition-all duration-200">
-                {[
-                  { label: 'Become a distributor', to: '/distributors' },
-                  { label: 'Check application status', to: '/distributor/application-status' },
-                  { label: 'Distributor centre', to: '/distributor' },
-                ].map(item => (
-                  <button key={item.label} type="button" onClick={() => navigate(item.to)}
-                    className="w-full px-4 py-2.5 text-left text-sm text-[#252B25] rounded-xl hover:bg-[#F5F1E5] hover:text-[#285B3B] transition-colors">
-                    {item.label}
-                  </button>
-                ))}
-              </div>
             </div>
+
             <button type="button" onClick={() => navigate('/about')}
-              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/about') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              className={`inline-flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/about') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
               About
             </button>
             <button type="button" onClick={() => navigate('/contact')}
-              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/contact') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              className={`inline-flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/contact') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
               Contact
             </button>
           </nav>
+
+          {/* ── Mega menu panels (positioned relative to sticky header) ── */}
+          {openPanel === 'shop' && (
+            <div id="nav-panel-shop" role="region" aria-label="Shop menu"
+              className="nf-mega-panel absolute inset-x-0 top-full z-40 overflow-y-auto border-y border-[#E4E5DC] bg-[#FFFEFA] shadow-[0_8px_32px_rgb(0_0_0/.12)]"
+              style={{ maxHeight: '70vh' }}>
+              <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 grid gap-8 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]">
+                <div>
+                  <p className="font-['Fraunces',_serif] text-lg font-semibold text-[#1D472D]">Shop</p>
+                  <button type="button" onClick={() => { navigate('/shop'); setOpenPanel(null); }}
+                    className="mt-3 inline-flex h-10 items-center rounded-full bg-[#1D472D] px-4 text-sm font-semibold text-white hover:bg-[#152f1e] transition-colors">
+                    Shop all products
+                  </button>
+                </div>
+                <div className="grid content-start gap-6">
+                  <div>
+                    <p className="px-3 text-[11px] font-semibold tracking-[0.14em] text-[#526256] uppercase">Categories</p>
+                    <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+                      {[
+                        { label: 'Hair Shampoo', to: '/shop/category/Hair%20Shampoo' },
+                        { label: 'Hair Conditioner', to: '/shop/category/Hair%20Conditioner' },
+                        { label: 'Hair Cream', to: '/shop/category/Hair%20Cream' },
+                        { label: 'Organic', to: '/shop/category/Organic' },
+                        { label: 'Styling Gel', to: '/shop/category/Styling%20%26%20Care' },
+                      ].map(item => (
+                        <li key={item.label}>
+                          <button type="button" onClick={() => { navigate(item.to); setOpenPanel(null); }}
+                            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-sm font-medium text-[#252B25] hover:bg-[#F5F1E5] transition-colors text-left">
+                            <span>{item.label}</span>
+                            <ArrowRight size={13} className="ml-auto text-[#B0B8AA] opacity-0 group-hover:opacity-100" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <button type="button" onClick={() => { navigate('/shop'); setOpenPanel(null); }}
+                  className="group grid w-52 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-3 self-start rounded-lg border border-[#E4E5DC] bg-white p-3 hover:border-[#1D472D] transition-colors text-left">
+                  <img src="/assets/catalog/shampoo.jpg" alt="" loading="lazy"
+                    className="aspect-[4/5] w-[4.5rem] rounded-md bg-[#F5F1E5] object-cover" />
+                  <span>
+                    <span className="block text-xs text-[#526256]">From the range</span>
+                    <span className="mt-1 block text-sm font-semibold text-[#1D472D]">Nature Field Shampoo</span>
+                    <span className="mt-1 block text-sm underline underline-offset-4 text-[#252B25]">View product</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {openPanel === 'needs' && (
+            <div id="nav-panel-needs" role="region" aria-label="Haircare Needs menu"
+              className="nf-mega-panel absolute inset-x-0 top-full z-40 border-y border-[#E4E5DC] bg-[#FFFEFA] shadow-[0_8px_32px_rgb(0_0_0/.12)]">
+              <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 grid gap-8 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                <div>
+                  <p className="font-['Fraunces',_serif] text-lg font-semibold text-[#1D472D]">Haircare Needs</p>
+                  <p className="mt-1 text-sm text-[#526256]">Needs follow the wording printed on each pack.</p>
+                  <button type="button" onClick={() => { navigate('/shop'); setOpenPanel(null); }}
+                    className="mt-3 inline-flex h-10 items-center rounded-full bg-[#1D472D] px-4 text-sm font-semibold text-white hover:bg-[#152f1e] transition-colors">
+                    View all products
+                  </button>
+                </div>
+                <div className="grid content-start gap-6">
+                  <div>
+                    <p className="px-3 text-[11px] font-semibold tracking-[0.14em] text-[#526256] uppercase">Shop by need</p>
+                    <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+                      {[
+                        { label: 'Dandruff & itch', to: '/shop?need=Dandruff+%26+itch' },
+                        { label: 'Natural hair', to: '/shop?need=Natural+hair' },
+                        { label: 'Moisture & softness', to: '/shop' },
+                        { label: 'Scalp care', to: '/shop/category/Organic' },
+                        { label: 'Everyday nourishment', to: '/shop/category/Hair%20Cream' },
+                        { label: 'Styling & finish', to: '/shop/category/Styling%20%26%20Care' },
+                      ].map(item => (
+                        <li key={item.label}>
+                          <button type="button" onClick={() => { navigate(item.to); setOpenPanel(null); }}
+                            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-sm font-medium text-[#252B25] hover:bg-[#F5F1E5] transition-colors text-left">
+                            {item.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {openPanel === 'distributors' && (
+            <div id="nav-panel-distributors" role="region" aria-label="Distributors menu"
+              className="nf-mega-panel absolute inset-x-0 top-full z-40 border-y border-[#E4E5DC] bg-[#FFFEFA] shadow-[0_8px_32px_rgb(0_0_0/.12)]">
+              <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 grid gap-8 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                <div>
+                  <p className="font-['Fraunces',_serif] text-lg font-semibold text-[#1D472D]">Distributors</p>
+                  <p className="mt-1 text-sm text-[#526256]">Partner with Nature Field as a salon owner, retailer or regional distributor.</p>
+                  <button type="button" onClick={() => { navigate('/distributors'); setOpenPanel(null); }}
+                    className="mt-3 inline-flex h-10 items-center rounded-full bg-[#1D472D] px-4 text-sm font-semibold text-white hover:bg-[#152f1e] transition-colors">
+                    Apply to distribute
+                  </button>
+                </div>
+                <div className="grid content-start gap-6">
+                  <div>
+                    <p className="px-3 text-[11px] font-semibold tracking-[0.14em] text-[#526256] uppercase">Partner programme</p>
+                    <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+                      {[
+                        { label: 'Become a distributor', desc: 'Start your application', to: '/distributors' },
+                        { label: 'Check application status', desc: 'Follow your review', to: '/distributor/application-status' },
+                        { label: 'Distributor centre', desc: 'Sign in to your account', to: '/distributor' },
+                      ].map(item => (
+                        <li key={item.label}>
+                          <button type="button" onClick={() => { navigate(item.to); setOpenPanel(null); }}
+                            className="flex min-h-11 w-full flex-col justify-center rounded-md px-3 py-2 hover:bg-[#F5F1E5] transition-colors text-left">
+                            <span className="text-sm font-medium text-[#252B25]">{item.label}</span>
+                            <span className="text-xs text-[#526256]">{item.desc}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 max-[359px]:gap-0.5">
             <button

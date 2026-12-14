@@ -1,3 +1,9 @@
+@keyframes nfPanelOpen {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.nf-mega-panel { animation: nfPanelOpen .18s cubic-bezier(.16,1,.3,1) forwards; }
+
 :root:has(.storefront-layout) {
   --storefront-header-height: calc(4rem + 1px);
   --storefront-nav-height: 3.5rem;
