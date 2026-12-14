@@ -48,11 +48,21 @@ const publicRoutes = [
 ];
 
 async function stubUnavailableSession(page: import('@playwright/test').Page) {
+  for (const endpoint of ['/me/workspaces', '/customer/overview', '/customer/profile', '/customer/cart']) await page.route(`**/api/foundation/v1${endpoint}`, route =>
+    route.fulfill({ status: 401, json: { code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' } }));
+  for (const endpoint of ['/catalogue/products', '/shop/settings', '/shop/products/*', '/customer/register']) await page.route(`**/api/foundation/v1${endpoint}`, route =>
+    route.fulfill({ status: 503, json: { message: 'Application service unavailable.' } }));
   await page.route('**/api/foundation/v1/session', route => route.fulfill({
     status: 401,
     contentType: 'application/json',
     body: JSON.stringify({ code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' }),
   }));
+  // The preview server has no backend; mirror an empty published CMS.
+  await page.route('**/api/foundation/v1/content/posts**', route => route.fulfill(
+    new URL(route.request().url()).pathname.endsWith('/content/posts')
+      ? { status: 200, contentType: 'application/json', body: JSON.stringify({ posts: [] }) }
+      : { status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NOT_FOUND', message: 'Not found.' }) },
+  ));
 }
 
 test('production cannot activate the local developer inspector', async ({ page }) => {
@@ -61,6 +71,21 @@ test('production cannot activate the local developer inspector', async ({ page }
   await page.goto('/account/orders?dev=1');
   await expect(page).toHaveURL(/\/account\/auth\?next=/);
   await expect(page.getByText('Read-only screen preview')).toHaveCount(0);
+});
+
+test('CMS failures are not presented as missing or successfully loaded content', async ({ page }) => {
+  await stubUnavailableSession(page);
+  await page.route('**/api/foundation/v1/content/posts**', route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ message: 'Content service unavailable.' }),
+  }));
+  await page.goto('/learn');
+  await expect(page.getByRole('alert')).toContainText('Recently published articles could not be loaded');
+  await page.goto('/learn/moisture-retention-loc-guide');
+  await expect(page.getByRole('alert')).toContainText('This content could not be loaded');
+  await page.goto('/pages/example');
+  await expect(page.getByRole('alert')).toContainText('This content could not be loaded');
 });
 
 test('the production bundle excludes demo authority controls and adapters', async () => {
@@ -75,6 +100,8 @@ test('the production bundle excludes demo authority controls and adapters', asyn
     'Demo Mode requires any non-empty',
     'Simulated service communication error triggered',
     'Open developer navigation',
+    'local-qa-distributor-suspended@example.test',
+    'local-qa-distributor-referred@example.test',
   ]) expect(bundle).not.toContain(text);
 });
 
@@ -97,8 +124,8 @@ for (const width of [390, 768, 1440]) {
       else {
         await expect(page.getByRole('navigation', { name: 'Main storefront navigation' }))
           .toHaveCount(width >= 1024 ? 1 : 0);
-        await expect(page.getByText('Online ordering and payment are unavailable', { exact: false })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Shopping unavailable' })).toBeDisabled();
+        await expect(page.getByText('Online ordering and payment are unavailable', { exact: false })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /Shopping bag/ })).toBeEnabled();
         await expect(page.getByLabel('Newsletter email address')).toHaveCount(0);
       }
       await expect(page.getByRole('button', { name: 'Open Demo Controls and Role Switcher' })).toHaveCount(0);
@@ -129,7 +156,8 @@ for (const width of [390, 768, 1440]) {
       await expect.poll(() => page.locator('body').evaluate(body => body.style.overflow)).toBe('hidden');
       await expect(page.getByRole('button', { name: '60-Screen Register' })).toHaveCount(0);
       await page.keyboard.press('Shift+Tab');
-      await expect(menu.getByRole('button', { name: 'Business Admin Portal' })).toBeFocused();
+      await expect(menu.getByRole('button', { name: 'Distributor Centre' })).toBeFocused();
+      await expect(menu.getByRole('button', { name: 'Business Admin Portal' })).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
       await expect(menuTrigger).toBeFocused();
@@ -147,7 +175,9 @@ test('all registered public-facing routes render without overflow or broken imag
   const imageFailures: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => {
-    if (message.type() === 'error' && !message.text().includes('401 (Unauthorized)')) {
+    const cmsMiss = message.text().includes('404 (Not Found)') && message.location().url.includes('/api/foundation/v1/content/posts/');
+    const expectedOutage = message.text().includes('503 (Service Unavailable)') && message.location().url.includes('/api/foundation/v1/');
+    if (message.type() === 'error' && !message.text().includes('401 (Unauthorized)') && !cmsMiss && !expectedOutage) {
       consoleErrors.push(message.text());
     }
   });
@@ -198,8 +228,8 @@ test('public browser evidence at desktop, tablet and mobile sizes', async ({ pag
   const screens = [
     ['home', '/', /Make Your Hair\s*Blossom/],
     ['contact', '/contact', 'Let us help you find the right next step.'],
-    ['shop', '/shop', 'Natural care, thoughtfully made'],
-    ['product', '/product/nature-field-shampoo', 'Nature Field Shampoo'],
+    ['shop', '/shop', 'Shop our collection'],
+    ['product', '/product/nature-field-shampoo', 'Product could not be loaded'],
     ['registration', '/account/auth?view=register', 'Create your account'],
     ['help', '/help', 'Product and service information.'],
   ] as const;
@@ -234,9 +264,19 @@ test('production keeps contact, registration and shopping limitations actionable
   await expect(page.getByRole('button', { name: 'Submit Enquiry' })).toHaveCount(0);
 
   await page.goto('/distributors/apply');
-  await expect(page.getByRole('heading', { name: 'Applications are not open online' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Ask about the programme' })).toHaveAttribute('href', /mailto:/);
-  await expect(page.getByRole('button', { name: 'Submit Distributor Application' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Apply to become a distributor' })).toBeVisible();
+  await page.route('**/api/foundation/v1/distributor-applications', route =>
+    route.fulfill({ status: 503, json: { message: 'Application service unavailable.' } }));
+  await page.getByLabel('Full name').fill('Test Applicant');
+  await page.getByLabel('Business name').fill('Test Business');
+  await page.getByLabel('Email address').fill('applicant@example.test');
+  await page.getByLabel('Phone number').fill('+234 818 000 0000');
+  await page.getByLabel('City', { exact: true }).fill('Ikeja');
+  await page.getByLabel('State or region').fill('Lagos');
+  await page.getByRole('checkbox', { name: /I agree to let Nature Field/ }).check();
+  await page.getByRole('button', { name: 'Submit application', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Application service unavailable');
+  await expect(page.getByRole('heading', { name: 'Application received' })).toHaveCount(0);
 
   await page.goto('/account/auth?view=register');
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
@@ -244,39 +284,36 @@ test('production keeps contact, registration and shopping limitations actionable
   await expect(page.getByRole('alert').first()).toContainText('Enter your full name');
   await page.getByLabel('Full name').fill('Sample Customer');
   await page.getByLabel('Email address').fill('customer@example.test');
-  await page.getByLabel('Password', { exact: true }).fill('sample-password-1');
-  await page.locator('#customer-confirm').fill('sample-password-1');
+  await page.getByLabel('Password', { exact: true }).fill('sample-password-for-test-1');
+  await page.locator('#customer-confirm').fill('sample-password-for-test-1');
   await page.getByRole('checkbox').first().check();
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('alert')).toContainText('Account creation is not enabled. No account was created.');
+  await expect(page.getByRole('alert')).toContainText('Application service unavailable.');
 
   await page.goto('/help');
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.getByText(/Online ordering is not available yet/)).toBeVisible();
+  await expect(page.getByText(/Checkout shows the available payment methods and delivery charges/)).toBeVisible();
   await page.getByRole('button', { name: 'Payment', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText(/No payment is accepted and no order is created/)).toBeVisible();
+  await expect(page.getByText(/submitting an order does not automatically confirm payment/)).toBeVisible();
 
   await page.goto('/shop');
   await expect(page.getByRole('button', { name: /^Add .+ to cart$/ })).toHaveCount(0);
   await page.goto('/product/nature-field-shampoo');
-  await expect(page.getByText('Online ordering is unavailable')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Application service unavailable.');
   await expect(page.getByRole('button', { name: 'Add to Shopping Bag' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Email a product enquiry' })).toHaveAttribute('href', /mailto:/);
 
-  for (const route of ['/cart', '/checkout', '/checkout/confirmation/NF-DEMO-UNAVAILABLE']) {
+  for (const route of ['/cart', '/checkout']) {
     await page.goto(route);
-    await expect(page.getByRole('heading', { name: 'Shopping is unavailable' })).toBeVisible();
+    await expect(page).toHaveURL(/\/account\/auth\?next=/);
     await expect(page.getByRole('button', { name: /Place order|Pay now/i })).toHaveCount(0);
   }
+  await page.goto('/checkout/confirmation/NF-DEMO-UNAVAILABLE');
+  await expect(page.getByRole('heading', { name: 'Shopping is unavailable' })).toBeVisible();
 });
 
 test('forged demo roles cannot enter protected routes or submit simulated transactions', async ({ page }) => {
-  await page.route('**/api/foundation/v1/session', route => route.fulfill({
-    status: 401,
-    contentType: 'application/json',
-    body: JSON.stringify({ code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' }),
-  }));
+  await stubUnavailableSession(page);
 
   for (const [role, route, destination] of [
     ['customer', '/account/orders?filter=recent', '/account/auth'],
@@ -292,19 +329,18 @@ test('forged demo roles cannot enter protected routes or submit simulated transa
     await expect(page.getByRole('navigation')).toHaveCount(0);
   }
 
-  for (const route of ['/admin/orders', '/admin/users-roles', '/admin/kyc-review']) {
+  await page.goto('/admin/orders');
+  await expect(page).toHaveURL(/\/admin\/auth\?next=%2Fadmin%2Forders/);
+  await expect(page.getByRole('heading', { name: 'Orders' })).toHaveCount(0);
+  for (const route of ['/admin/users-roles', '/admin/kyc-review']) {
     await page.goto(route);
     await expect(page.getByRole('heading', { name: 'Console access unavailable' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Super Admin|Demo Controls/i })).toHaveCount(0);
   }
   for (const [route, heading] of [
-    ['/cart', 'Shopping is unavailable'],
-    ['/checkout', 'Shopping is unavailable'],
     ['/checkout/confirmation/fake', 'Shopping is unavailable'],
     ['/checkout//confirmation/fake', 'Shopping is unavailable'],
     ['/contact', 'Contact us directly'],
-    ['/distributors/apply', 'Applications are not open online'],
-    ['/distributor/application-status?reference=anything', 'Distributor applications are unavailable'],
     ['/extensions/wholesale-shop', 'Page unavailable'],
     ['/screen-map', 'Page unavailable'],
   ] as const) {
@@ -312,8 +348,17 @@ test('forged demo roles cannot enter protected routes or submit simulated transa
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     await expect(page.getByRole('button', { name: /Place order|Submit enquiry|Submit application|Super Admin/i })).toHaveCount(0);
   }
+  for (const route of ['/cart', '/checkout']) {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/account\/auth\?next=/);
+    await expect(page.getByRole('button', { name: /Place order|Pay now/i })).toHaveCount(0);
+  }
+  await page.goto('/distributor/application-status?reference=anything');
+  await expect(page.getByRole('heading', { name: 'Track your distributor application' })).toBeVisible();
+  await expect(page.getByLabel('Application email')).toBeVisible();
+  await expect(page.getByText('Your application is awaiting review.', { exact: false })).toHaveCount(0);
   await page.goto('/shop');
   await expect(page.getByRole('button', { name: /^Add .+ to cart$/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Shopping unavailable' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Application service unavailable.');
   expect(await page.evaluate(() => localStorage.getItem('nf.v2.business_state'))).toBeNull();
 });

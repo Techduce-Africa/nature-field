@@ -38,7 +38,8 @@ export function getDefaultVariant(product: Product): ProductVariant {
 
 export function getStartingPriceNgn(product: Product): number {
   if (product.variants.length === 0) return 0;
-  return Math.min(...product.variants.map((v) => v.illustrativePriceNgn));
+  const priced = product.variants.filter(v => v.retailAvailable !== false);
+  return priced.length ? Math.min(...priced.map(v => v.illustrativePriceNgn)) : 0;
 }
 
 export function isProductAvailable(product: Product): boolean {

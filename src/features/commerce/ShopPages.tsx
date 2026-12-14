@@ -3,6 +3,7 @@ import { Check, Minus, Plus, Search, ShoppingBag, SlidersHorizontal } from 'luci
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
 import { ProductCard } from '../../components/ProductCard';
+import type { Product } from '../../types';
 import { NotFoundRecovery } from '../../components/shared';
 import {
   Breadcrumbs,
@@ -55,18 +56,29 @@ const HAIR_NEEDS = [
   'Detangling',
 ];
 
-// Shared Catalogue Experience for SC-015 (Shop) & SC-016 (Category)
-export function ShopCataloguePage({ initialCategory }: { initialCategory?: string }) {
-  const { products, addToCart, simulation } = useAppState();
-  const { search, navigate } = useRouter();
-  const orderingEnabled = isLocalPreview(simulation);
+export interface ConnectedCatalogue {
+  products: Product[];
+  addToCart: (productId: string, variantId: string, quantity: number) => void;
+  orderingEnabled: boolean;
+  pendingVariantId: string | null;
+  query: string;
+}
 
-  const [query, setQuery] = useState('');
+// Shared Catalogue Experience for SC-015 (Shop) & SC-016 (Category)
+export function ShopCataloguePage({ initialCategory, connected }: { initialCategory?: string; connected?: ConnectedCatalogue }) {
+  const state = useAppState();
+  const { products, addToCart, simulation } = connected ? { ...state, products: connected.products, addToCart: connected.addToCart } : state;
+  const { search, navigate } = useRouter();
+  const orderingEnabled = connected ? connected.orderingEnabled : isLocalPreview(simulation);
+  const categories = [...new Set([...CATEGORIES, ...products.map(p => p.category).filter(Boolean)])];
+  const priceLimit = connected ? Math.max(10000, ...products.flatMap(p => p.variants.map(v => Math.ceil(v.illustrativePriceNgn / 1000) * 1000))) : 10000;
+
+  const [query, setQuery] = useState(connected?.query ?? '');
   const [category, setCategory] = useState(initialCategory ?? 'All');
   const [hairNeed, setHairNeed] = useState('All');
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [maxPrice, setMaxPrice] = useState<number>(10000);
-  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [maxPrice, setMaxPrice] = useState<number>(priceLimit);
+  const [sortBy, setSortBy] = useState<SortOption>(connected ? 'name-asc' : 'featured');
   const [page, setPage] = useState(1);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
@@ -74,6 +86,8 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
     setCategory(initialCategory ?? 'All');
     setPage(1);
   }, [initialCategory]);
+
+  useEffect(() => setMaxPrice(priceLimit), [priceLimit]);
 
   useEffect(() => {
     if (search.includes('focus=needs')) {
@@ -100,8 +114,8 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
     setCategory(initialCategory ?? 'All');
     setHairNeed('All');
     setInStockOnly(false);
-    setMaxPrice(10000);
-    setSortBy('featured');
+    setMaxPrice(priceLimit);
+    setSortBy(connected ? 'name-asc' : 'featured');
     setPage(1);
   };
 
@@ -172,7 +186,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
       )}
 
       <div className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-[12px] bg-[#E4E5DC] sm:grid-cols-3 lg:grid-cols-6">
-        {CATEGORIES.map((cat) => (
+        {categories.map((cat) => (
           <button
             key={cat}
             type="button"
@@ -190,7 +204,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
 
       {isCategoryScreen && (
         <div className="mb-6 flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <button
               key={cat}
               type="button"
@@ -232,7 +246,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6F734B]">Category</p>
             <div className="space-y-1">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -253,7 +267,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-[#E4E5DC] pt-4">
+          {(!connected || products.some(p => p.hairNeeds.length)) && <div className="space-y-2 border-t border-[#E4E5DC] pt-4">
             <label
               htmlFor="shop-hair-need"
               className="block text-xs font-semibold uppercase tracking-wider text-[#6F734B]"
@@ -275,7 +289,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
                 </option>
               ))}
             </select>
-          </div>
+          </div>}
 
           <div className="space-y-2 border-t border-[#E4E5DC] pt-4">
             <div className="flex items-center justify-between text-xs">
@@ -288,8 +302,8 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
             </div>
             <input
               type="range"
-              min={2500}
-              max={10000}
+              min={connected ? 0 : 2500}
+              max={priceLimit}
               step={500}
               value={maxPrice}
               onChange={(e) => {
@@ -345,7 +359,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 className="rounded-lg border border-[#CFD2C4] bg-white px-3 py-2 text-xs font-medium text-[#252B25] focus:border-[#285B3B] focus:outline-none"
               >
-                <option value="featured">Sort: Featured</option>
+                {!connected && <option value="featured">Sort: Featured</option>}
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
                 <option value="name-asc">Name: A to Z</option>
@@ -370,6 +384,7 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
                   onOpen={(slug) => navigate(`/product/${slug}`)}
                   onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
                   orderingEnabled={orderingEnabled}
+                  pendingVariantId={connected?.pendingVariantId}
                 />
               ))}
             </div>
@@ -416,29 +431,30 @@ export function ShopCataloguePage({ initialCategory }: { initialCategory?: strin
 }
 
 // SC-017 Product Detail
-export function ProductDetailPage({ slug }: { slug: string }) {
-  const { products, addToCart, simulation } = useAppState();
+export function ProductDetailPage({ slug, connected }: { slug: string; connected?: ConnectedCatalogue }) {
+  const state = useAppState();
+  const { products, addToCart, simulation } = connected ? { ...state, products: connected.products, addToCart: connected.addToCart } : state;
   const { navigate } = useRouter();
-  const orderingEnabled = isLocalPreview(simulation);
+  const orderingEnabled = connected ? connected.orderingEnabled : isLocalPreview(simulation);
 
   const product = products.find((p) => p.slug === slug);
 
   const [selectedVariantId, setSelectedVariantId] = useState(
-    () => (product ? getDefaultVariant(product).id : '')
+    () => (product?.variants.length ? getDefaultVariant(product).id : '')
   );
   const [qty, setQty] = useState(1);
   const [activeImage, setActiveImage] = useState(() => product?.image ?? '');
   const [activeTab, setActiveTab] = useState<'description' | 'ingredients' | 'usage'>('description');
 
   useEffect(() => {
-    if (!product) return;
+    if (!product?.variants.length) return;
     const v = getDefaultVariant(product);
     setSelectedVariantId(v.id);
     setQty(1);
     setActiveImage(product.image);
   }, [product]);
 
-  if (!product) {
+  if (!product?.variants.length) {
     return (
       <NotFoundRecovery
         entityLabel="Product"
@@ -532,10 +548,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
             <div className="border-y border-[#E4E5DC] py-4">
               <p className="font-mono text-3xl font-semibold text-[#1D472D] tabular-nums">
-                {formatNgn(selectedVariant.illustrativePriceNgn)}
+                {selectedVariant.retailAvailable === false ? 'Not sold online' : formatNgn(selectedVariant.illustrativePriceNgn)}
               </p>
               <p className="mt-0.5 text-xs text-[#5A6258]">
-                Illustrative unit price · Online ordering and delivery estimates are unavailable
+                {connected ? 'Unit price · Delivery charges and available payment methods appear at checkout' : 'Illustrative unit price · Online ordering and delivery estimates are unavailable'}
               </p>
             </div>
 
@@ -556,7 +572,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         : 'border-[#CFD2C4] bg-white text-[#252B25] hover:bg-[#F5F1E5]'
                     }`}
                   >
-                    {v.label}, {formatNgn(v.illustrativePriceNgn)}
+                    {v.label}, {v.retailAvailable === false ? 'Not sold online' : formatNgn(v.illustrativePriceNgn)}
                   </button>
                 ))}
               </div>
@@ -588,7 +604,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 <Button
                   size="lg"
                   className="flex-1"
-                  disabled={!selectedVariant.inStock}
+                  disabled={!selectedVariant.inStock || connected?.pendingVariantId === selectedVariant.id}
                   onClick={() => addToCart(product.id, selectedVariant.id, qty)}
                 >
                   <ShoppingBag className="w-4 h-4" />
@@ -599,7 +615,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               <div role="status" className="rounded-xl border border-[#E4E5DC] bg-[#F7F7F3] p-4">
                 <p className="text-sm font-semibold text-[#1D472D]">Online ordering is unavailable</p>
                 <p className="mt-1 text-xs leading-5 text-[#5A6258]">
-                  Product prices and catalogue availability are illustrative. No order can be placed here.
+                  {connected ? 'Ordering is currently closed. You can browse the catalogue and contact us for help.' : 'Product prices and catalogue availability are illustrative. No order can be placed here.'}
                 </p>
                 <a
                   href={`mailto:info@naturefield.com.ng?subject=${encodeURIComponent(`Question about ${product.name}`)}`}
@@ -611,7 +627,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             )}
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6258]">
-              <span>Hair needs: {product.hairNeeds.join(' · ')}</span>
+              {!!product.hairNeeds.length && <span>Hair needs: {product.hairNeeds.join(' · ')}</span>}
               {orderingEnabled && <button
                 type="button"
                 onClick={() => navigate('/cart')}
@@ -653,14 +669,15 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         {activeTab === 'ingredients' && (
           <div className="space-y-3 max-w-3xl">
             <p className="text-sm text-[#3F463D]">{product.ingredientsNote}</p>
-            <GovernanceBanner
+            {!connected && <GovernanceBanner
               title="Ingredient Governance"
               message="No unverified clinical, medical, or regulatory claims may be published prior to client formulation sign-off."
-            />
+            />}
           </div>
         )}
         {activeTab === 'usage' && (
           <ol className="list-decimal pl-5 space-y-2 text-sm text-[#3F463D] max-w-3xl">
+            {!product.usageSteps.length && <li>Usage guidance has not been provided yet.</li>}
             {product.usageSteps.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -681,6 +698,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               onOpen={(s) => navigate(`/product/${s}`)}
               onAddToCart={(pid, vid) => addToCart(pid, vid, 1)}
               orderingEnabled={orderingEnabled}
+              pendingVariantId={connected?.pendingVariantId}
             />
           ))}
         </div>

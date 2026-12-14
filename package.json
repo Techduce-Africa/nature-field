@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3100 --strictPort",
     "dev:connected": "vite --mode connected --host 127.0.0.1 --port 3100 --strictPort",
+    "dev:accounts": "tsx server/devAccounts.ts",
+    "dev:sample": "tsx server/devSample.ts",
     "build:staging": "npm run db:generate && npm run build",
     "start:staging": "prisma migrate deploy && tsx server/main.ts staging",
     "backend:dev": "tsx server/main.ts serve",
@@ -15,7 +17,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx server/main.ts provision",
-    "test:backend": "tsx --test server/foundation.test.ts",
+    "test:backend": "tsx --test --test-concurrency=1 server/foundation.test.ts server/platform.test.ts server/journeys.test.ts",
+    "dev:scenarios": "tsx server/devScenarios.ts",
     "test:e2e": "playwright test",
     "test:developer": "playwright test --config e2e/developer-preview.config.ts",
     "test:staging": "playwright test --config e2e/production-foundation.config.ts",
@@ -26,37 +29,40 @@
     "test": "tsx --test src/data/screenRegistry.test.ts src/utils/commerce.test.ts src/services/services.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@google/genai": "^2.4.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "better-auth": "1.7.27",
-    "zod": "4.6.7",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "better-auth": "1.7.27",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
     "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3",
-    "motion": "^12.23.24"
+    "zod": "4.6.7"
   },
   "overrides": {
-    "@prisma/config": { "effect": "3.22.5" }
+    "@prisma/config": {
+      "effect": "3.22.5"
+    }
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/supertest": "^6.0.3",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
     "prisma": "7.10.1",
     "supertest": "7.3.2",
-    "@types/supertest": "^6.0.3",
-    "@playwright/test": "1.65.1",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

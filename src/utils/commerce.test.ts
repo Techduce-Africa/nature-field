@@ -19,6 +19,7 @@ import {
   calculateCartSummary,
   filterAndSortProducts,
   formatNgn,
+  getStartingPriceNgn,
   removeCartItem,
   scopeDistributorApplications,
   scopeDistributorCashback,
@@ -83,6 +84,16 @@ test('Cart operations add, increment, update, remove, and compute pickup vs cour
   cart = removeCartItem(cart, 'nf-prod-02', 'v-02-100ml');
   assert.equal(cart.length, 0);
   assert.equal(calculateCartSummary(cart, SEED_PRODUCTS).totalNgn, 0);
+});
+
+test('unpriced options do not make configured catalogue products appear free', () => {
+  const product = { ...SEED_PRODUCTS[0], category: 'Local QA scenarios', variants: [
+    { ...SEED_PRODUCTS[0].variants[0], illustrativePriceNgn: 0, retailAvailable: false },
+    { ...SEED_PRODUCTS[0].variants[1], illustrativePriceNgn: 1250, retailAvailable: true },
+  ] };
+  assert.equal(getStartingPriceNgn(product), 1250);
+  assert.equal(filterAndSortProducts([product], { maxPriceNgn: 1000 }).length, 0);
+  assert.equal(filterAndSortProducts([product], { category: 'Local QA scenarios' }).length, 1);
 });
 
 test('summarizeCashbackByStatus keeps Estimated, Pending, Approved, and Reversed distinct', () => {

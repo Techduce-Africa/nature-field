@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
 import { useAppState } from '../app/AppStateContext';
 import { useRouter } from '../app/router';
@@ -6,10 +6,14 @@ import { BrandMark } from '../components/BrandMark';
 import { StorageRecoveryNotice } from '../components/shared';
 import { FloatingCart } from '../features/commerce/FloatingCart';
 import { isValidEmail } from '../utils/validation';
+import { errorText, isStatus, platformApi } from '../features/console/api';
 import '../features/commerce/storefront-cart.css';
 
 declare const __NF_DEMO__: boolean;
 declare const __NF_INSPECTOR__: boolean;
+declare const __NF_CONNECTED__: boolean;
+
+export const StorefrontCartContext = createContext<(() => void) | null>(null);
 
 const PUBLIC_NAV_LINKS = [
   { label: 'Shop', to: '/shop' },
@@ -23,7 +27,25 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const { pathname, navigate } = useRouter();
   const { cart, demoSession, pushToast, simulation } = useAppState();
   const demo = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
+  const orderingSupported = demo || __NF_CONNECTED__;
+  const [liveCartCount, setLiveCartCount] = useState<number | null>(null);
+  const [cartError, setCartError] = useState('');
+  const [cartVersion, setCartVersion] = useState(0);
+  const refreshCart = useCallback(() => setCartVersion(v => v + 1), []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cookieConsent, setCookieConsent] = useState<string | null>(() => {
+    try { return localStorage.getItem('nf-cookie-consent'); } catch { return null; }
+  });
+  const [showCookieManage, setShowCookieManage] = useState(false);
+  const saveCookieConsent = (choice: string) => {
+    try { localStorage.setItem('nf-cookie-consent', choice); } catch {}
+    setCookieConsent(choice);
+    setShowCookieManage(false);
+  };
+  const openCookieSettings = () => {
+    try { localStorage.removeItem('nf-cookie-consent'); } catch {}
+    setCookieConsent(null);
+  };
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSaved, setNewsletterSaved] = useState(false);
   const closeMenuRef = useRef<HTMLButtonElement>(null);
@@ -31,8 +53,19 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const headerBagRef = useRef<HTMLButtonElement>(null);
   const menuDialogRef = useRef<HTMLDivElement>(null);
 
-  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartCount = demo ? cart.reduce((sum, item) => sum + item.quantity, 0) : liveCartCount;
   const showFloatingCart = demo && !/^\/checkout(?:\/|$)/.test(pathname);
+
+  useEffect(() => {
+    if (!__NF_CONNECTED__ || demo) return;
+    let active = true;
+    platformApi.retailCart().then(quote => { if (active) { setLiveCartCount(quote.totalItems); setCartError(''); } }).catch(failure => {
+      if (!active) return;
+      if (isStatus(failure, 401) || isStatus(failure, 403)) { setLiveCartCount(0); setCartError(''); }
+      else { setLiveCartCount(null); setCartError(errorText(failure, 'Your shopping bag could not be loaded.')); }
+    });
+    return () => { active = false; };
+  }, [pathname, cartVersion, demo]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -139,6 +172,15 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             >
               <Search className="w-4.5 h-4.5" />
             </button>
+            {!demoSession.isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => navigate('/account/auth')}
+                className="hidden sm:inline-flex text-sm font-medium text-[#285B3B] hover:text-[#1D472D] px-3 py-2 rounded-lg hover:bg-[#F5F1E5] cursor-pointer whitespace-nowrap"
+              >
+                Sign in
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate('/account')}
@@ -157,13 +199,13 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               ref={headerBagRef}
               type="button"
               onClick={() => navigate('/cart')}
-              aria-label={demo ? `Shopping bag with ${cartCount} items` : 'Shopping unavailable'}
-              disabled={!demo}
-              title={demo ? undefined : 'Online ordering is not available'}
+              aria-label={orderingSupported ? cartCount === null ? 'Shopping bag' : `Shopping bag with ${cartCount} item${cartCount === 1 ? '' : 's'}` : 'Shopping unavailable'}
+              disabled={!orderingSupported}
+              title={orderingSupported ? undefined : 'Online ordering is not available'}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E5DC] bg-[#F5F1E5] px-3 py-2 text-sm font-medium text-[#1D472D] hover:bg-[#EAE3D0] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 max-[359px]:px-2"
             >
               <ShoppingBag className="w-4 h-4" />
-              <span className="tabular-nums font-mono">{cartCount}</span>
+              <span className="tabular-nums font-mono">{cartCount ?? '—'}</span>
             </button>
           </div>
         </div>
@@ -237,7 +279,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               >
                 Distributor Centre
               </button>
-              <button
+              {demo && <button
                 type="button"
                 onClick={() => {
                   navigate('/admin');
@@ -246,7 +288,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                 className="w-full rounded-lg px-3 py-2 text-left text-sm text-[#252B25] hover:bg-[#F5F1E5]"
               >
                 Business Admin Portal
-              </button>
+              </button>}
               {demo && (
                 <button
                   type="button"
@@ -264,12 +306,13 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
         </div>
       )}
 
-      {!demo && (
+      {!orderingSupported && (
         <p role="status" className="bg-[#F5F1E5] px-4 py-3 text-center text-xs text-[#1D472D]">
           Product information, prices and availability are illustrative. Online ordering and payment are unavailable; no transaction can be completed.
         </p>
       )}
-      <main className="flex-1">{children}</main>
+      {cartError && <div role="alert" className="bg-[#FFF8E8] px-4 py-3 text-center text-sm text-[#6A4305]">{cartError} <button type="button" className="underline" onClick={refreshCart}>Try again</button></div>}
+      <main className="flex-1"><StorefrontCartContext.Provider value={refreshCart}>{children}</StorefrontCartContext.Provider></main>
 
       {showFloatingCart && <FloatingCart key={pathname} headerBag={headerBagRef} />}
 
@@ -286,7 +329,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
           const Icon = item.icon;
           const active =
             item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
-          const unavailableCart = item.to === '/cart' && !demo;
+          const unavailableCart = item.to === '/cart' && !orderingSupported;
           return (
             <button
               key={item.label}
@@ -301,7 +344,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               {item.to === '/cart' ? (
                 <span className="relative">
                   <Icon className="h-[22px] w-[22px]" />
-                  {cartCount > 0 && (
+                  {cartCount !== null && cartCount > 0 && (
                     <span className="absolute -right-2 -top-1 rounded-full bg-[#C34740] px-1 text-[9px] leading-3 text-white">
                       {cartCount}
                     </span>
@@ -401,11 +444,11 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
                     Distributor Centre
                   </button>
                 </li>
-                <li>
+                {demo && <li>
                   <button type="button" onClick={() => navigate('/admin/auth')} className="hover:underline cursor-pointer">
                     Staff / Admin Console
                   </button>
-                </li>
+                </li>}
               </ul>
             </div>
 
@@ -458,10 +501,80 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
               <button type="button" onClick={() => navigate('/policies/privacy')} className="hover:text-white cursor-pointer">
                 Privacy Notice
               </button>
+              <button type="button" onClick={openCookieSettings} className="hover:text-white cursor-pointer">
+                Cookie Settings
+              </button>
             </div>
           </div>
         </div>
       </footer>
+
+      {/* Cookie consent banner — matches prototype's "Your privacy choices" */}
+      {(!cookieConsent || showCookieManage) && (
+        <div
+          role="dialog"
+          aria-label={showCookieManage ? 'Manage cookie preferences' : 'Cookie preferences'}
+          aria-modal="true"
+          className={`fixed inset-x-0 z-[55] bg-[#FFFEFA] border-t border-[#E4E5DC] shadow-[0_-4px_24px_rgb(0_0_0/.08)] ${showCookieManage ? 'inset-y-0 overflow-y-auto' : 'bottom-[var(--storefront-nav-height)] md:bottom-0'}`}
+        >
+          {showCookieManage ? (
+            <div className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+              <h2 className="text-lg font-semibold text-[#1D472D]">Manage cookie preferences</h2>
+              <p className="mt-2 text-sm text-[#5A6258] leading-relaxed">New Nature Beauty Cosmetics Ltd uses essential cookies to operate this site. With your permission we also use optional cookies to improve your experience.</p>
+              <div className="mt-6 space-y-4">
+                <div className="flex items-start justify-between gap-4 rounded-xl border border-[#E4E5DC] p-4">
+                  <div>
+                    <p className="text-sm font-medium text-[#252B25]">Essential cookies</p>
+                    <p className="mt-0.5 text-xs text-[#5A6258]">Required to operate this site — login sessions, your shopping bag, and security. Always active.</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#E8F2ED] px-3 py-1 text-xs font-medium text-[#285B3B]">Always on</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 rounded-xl border border-[#E4E5DC] p-4">
+                  <div>
+                    <p className="text-sm font-medium text-[#252B25]">Analytics cookies</p>
+                    <p className="mt-0.5 text-xs text-[#5A6258]">Help us understand which pages and products people find useful. No personal data is shared outside this site.</p>
+                  </div>
+                  <span className="shrink-0 text-xs text-[#5A6258]">Optional</span>
+                </div>
+              </div>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => saveCookieConsent('essential')} className="rounded-full border border-[#D1D5CC] px-6 py-2.5 text-sm font-medium text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer">
+                  Essential only
+                </button>
+                <button type="button" onClick={() => saveCookieConsent('all')} className="rounded-full bg-[#1D472D] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#152f1e] cursor-pointer">
+                  Accept all
+                </button>
+              </div>
+              <button type="button" onClick={() => setShowCookieManage(false)} className="mt-4 text-xs text-[#5A6258] hover:underline cursor-pointer">Back to banner</button>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm text-[#252B25]">Your privacy choices</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#5A6258]">
+                    New Nature Beauty Cosmetics Ltd uses what is needed to run this shop. With your permission we also measure which buttons, links and shopping steps are used. Nothing optional is on unless you accept, and you can shop either way.{' '}
+                    <button type="button" onClick={() => navigate('/policies/privacy')} className="underline text-[#285B3B] cursor-pointer">
+                      Privacy and cookie policy
+                    </button>
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <button type="button" onClick={() => saveCookieConsent('essential')} className="rounded-full border border-[#D1D5CC] px-5 py-2.5 text-sm font-medium text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer whitespace-nowrap">
+                    Reject all
+                  </button>
+                  <button type="button" onClick={() => saveCookieConsent('all')} className="rounded-full bg-[#1D472D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#152f1e] cursor-pointer whitespace-nowrap">
+                    Accept all
+                  </button>
+                  <button type="button" onClick={() => setShowCookieManage(true)} className="rounded-full border border-[#D1D5CC] px-5 py-2.5 text-sm font-medium text-[#252B25] hover:bg-[#F5F1E5] cursor-pointer whitespace-nowrap">
+                    Manage preferences
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -50,13 +50,14 @@ export interface ProductVariant {
   illustrativePriceNgn: number;
   stockQty: number;
   inStock: boolean;
+  retailAvailable?: boolean;
 }
 
 export interface Product {
   id: string;
   slug: string;
   name: string;
-  category: 'Organic' | 'Hair Shampoo' | 'Hair Conditioner' | 'Hair Cream' | 'Styling & Care';
+  category: string;
   hairNeeds: string[];
   shortSummary: string;
   description: string;

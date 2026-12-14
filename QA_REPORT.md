@@ -1,6 +1,16 @@
 # Nature Field — Quality Assurance & Release-Candidate Verification Report
 
-> **Latest readiness status:** See §15 for the current public-facing audit on the isolated `production-readiness` branch. Earlier sections are historical evidence and do not imply that online commerce or public launch is currently approved.
+> **Current implementation (2026-12-14, local only):** Customer/distributor left sidebars, customer registration/dashboard/addresses/retail checkout/tracking, staff retail processing/customer management/support/finance, distributor profile/referrals/earnings and in-app notifications are connected. Final connected browser suite **10/10**, PostgreSQL integration **8/8**, unit tests **23/23**, Developer Mode **11/11** and production-isolation tests **10/10** pass. TypeScript and the production build pass. No production release approval is implied; historical results below predate these additions.
+
+The original editorial shop and product-detail layouts now use connected catalogue, cart and checkout APIs. All ten original products and 21 variants remain; 16 supplied gallery images were imported through media APIs across nine products without replacing existing image assignments or stock. Shea Butter & Honey Shampoo has no supplied pack shot and retains an explicit placeholder.
+
+Repeatable local scenarios exercise real APIs and persistent data: five retail order states; submitted, approved, fulfilled and cancelled wholesale orders; support replies; credit, scheduled payout and recorded payout records. Seven distributor applications cover submitted (one), approved (five) and rejected (one), including approval awaiting activation. Four additional credentialed accounts cover newly activated/empty history, active without a tier, suspended access, and a referred salon with orders/support/payout history. Existing accounts and credentials are preserved. The local distributor sign-in scenario selector prefills the ignored local credentials; production excludes them.
+
+Repeated scenario loading passed without duplication. The dedicated QA product has 173 units on hand and 39 reserved; reservations exactly match its open retail and wholesale order lines. No real funds moved or production commercial rates were invented. The final browser run verifies complete retail checkout/staff fulfilment/support and distributor application/activation/bulk order/fulfilment/CMS publishing, not only route loading.
+
+Resolved regressions include the encoded authentication return assertion and mobile table overflow. A subsequent staff sign-in failure was explicitly HTTP 429 from Better Auth's shared per-path test bucket; the browser test now waits for the actual rate-limit response and retries once after the cooldown. Authentication protections remain enabled. The complete connected suite subsequently passed in one run.
+
+Current release gaps: email verification/recovery and automated invitation delivery; approved production commercial rules; durable hosted storage configuration; online payment gateway if required; connected fine-grained staff permissions, promotions/reviews and KYC operations. Historical sections below are not evidence those modules are complete.
 
 ## Slice 2 access review — 2026-11-25
 
@@ -251,3 +261,37 @@ Executed against a native, user-level **PostgreSQL 18.7** instance (loopback `12
 | Low | Vite reports the existing `__dirname` config-loader advisory. | Non-blocking for this successful build; address in a separately scoped tooling update. |
 
 **Readiness decision:** suitable for internal UI review and public product discovery only with the existing illustrative/unavailable notices. **Not ready for a public online-commerce launch.** This work remains local to `production-readiness`; no push to `main`, Railway environment change, staging deployment or production deployment was performed.
+
+## 16. Connected platform, restored storefront and distributor scenarios — 2026-12-14
+
+Run locally against `nature_field_dev` (scenario population) and `nature_field_test` (automated suites). Nothing was pushed or deployed.
+
+| Check | Result |
+|---|---|
+| `npm run lint` (TypeScript) | Passed |
+| `npm test` (unit) | 23 passed, 0 failed, including the new rule that unpriced options are not treated as free |
+| `npm run test:backend` with `.env.test` | 8 passed, 0 failed (staff permissions, retail/engagement, wholesale rules, upload validation, platform persistence) |
+| `npm run build` then `npm run test:staging` | 10 passed: staff auth, customer profile, retail checkout to fulfilment and support, distributor application to bulk order and fulfilment, CMS publishing, and responsive access at 390, 768 and 1440 px |
+| `npm run test:developer` | 11 passed |
+| Production-separation suite | 10 passed |
+
+Live local API check of the distributor scenario accounts (counts read from the running application):
+
+| Account | Result |
+|---|---|
+| Original distributor | Tier assigned; 11 wholesale products, 8 orders, 2 earnings entries, 1 referral |
+| Newly activated distributor | Tier assigned; 11 wholesale products; no orders, earnings or referrals |
+| Active distributor without a wholesale tier | No tier, so the wholesale catalogue is empty (0 products) |
+| Suspended distributor | Sign-in succeeds, but every distributor and support endpoint returns 403 |
+| Referred salon | 2 wholesale orders, 2 earnings entries, 1 support ticket with a staff answer |
+
+All prices, tiers, credits and payouts are local QA placeholders, not approved commercial rules. Catalogue photos are linked for 9 products. *Nature Field Shea Butter & Honey Shampoo* still needs a supplied product photo.
+
+The launch blockers in section 15 are superseded where the connected checkout and authentication journeys above now pass locally. The following are still outstanding:
+
+- Email delivery for verification and recovery.
+- Approved commercial rules.
+- An online payment gateway, if required.
+- Durable hosted media storage credentials.
+- Promotions, reviews and KYC.
+- Approved legal policy content.

@@ -40,14 +40,15 @@ test('connected staff authentication and protected foundation workspace', async 
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'could not be verified' })).toBeVisible();
     await page.goto('/admin/auth?next=https%3A%2F%2Fexample.com');
-    await expect(page.getByText(/requested staff screen is not connected/)).toBeVisible();
+    await expect(page.getByText(/requested staff screen is not available/)).toBeVisible();
     await page.goto('/admin/dashboard?dev=1');
-    await expect(page).toHaveURL(/\/admin\/auth\?next=%2Fadmin(?:&dev=1)?$/);
+    await expect(page).toHaveURL(/\/admin\/auth\?next=%2Fadmin%3Fdev%3D1$/);
     await page.getByLabel('Staff email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(/\/admin(?:\?dev=1)?$/);
-    await page.getByRole('button', { name: 'Open configuration workspace' }).click();
+    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
+    await page.goto('/admin/foundation');
     const cookie = (await page.context().cookies()).find(item => item.name.includes('session_token'));
     expect(cookie?.httpOnly).toBe(true);
     const leaked = await page.evaluate(({ password, token }) =>
@@ -63,10 +64,8 @@ test('connected staff authentication and protected foundation workspace', async 
     await expect(panel.getByText('Browser verification draft', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Open staff dashboard' }).click();
     await expect(page).toHaveURL(/\/admin(?:\?dev=1)?$/);
-    await expect(page.getByRole('heading', { name: 'Operations & Management Dashboard' })).toBeVisible();
-    const recorded = page.getByLabel('Your recorded activity');
-    await expect(recorded.getByText('1', { exact: true })).toHaveCount(2);
-    await page.getByRole('button', { name: 'Open configuration workspace' }).click();
+    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
+    await page.goto('/admin/foundation');
     const refresh = panel.getByRole('button', { name: 'Refresh drafts' });
     await expect(refresh).toBeEnabled();
     await page.request.post('/api/foundation/v1/auth/sign-out', {
@@ -82,8 +81,8 @@ test('connected staff authentication and protected foundation workspace', async 
     await panel.getByRole('button', { name: 'Sign out of local backend' }).click();
     await expect(page).toHaveURL(/\/admin\/auth(?:\?dev=1)?$/);
     await page.goto('/admin/orders');
-    await expect(page.getByRole('heading', { name: 'Console access unavailable' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Orders Management' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/admin\/auth\?next=%2Fadmin%2Forders/);
+    await expect(page.getByRole('heading', { name: 'Wholesale orders' })).toHaveCount(0);
   } finally {
     await db.$disconnect();
   }
@@ -134,9 +133,10 @@ test('a provisioned customer signs in, persists their profile, and signs out', a
     await page.reload();
     await expect(page.getByLabel('Display name')).toHaveValue('Updated customer');
     expect((await page.request.get('/api/foundation/v1/dashboard')).status()).toBe(403);
-    await page.getByRole('button', { name: 'Back to account' }).click();
-    await expect(page.getByRole('heading', { name: 'Welcome, Updated customer' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Customer account' }).getByRole('link', { name: 'Overview', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Updated customer' })).toBeVisible();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL(/\/account\/auth$/);
     expect((await page.request.get('/api/foundation/v1/customer/profile')).status()).toBe(401);
   } finally {
     if (userId) await db.user.delete({ where: { id: userId } });
@@ -175,6 +175,8 @@ test('staff permission is derived from the connected server, not a demo role', a
     await page.getByLabel('Staff email').fill(viewerEmail);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
+    await page.goto('/admin/foundation');
     await expect(page.getByText('This staff account does not have draft permission.')).toBeVisible();
     await page.evaluate(() => localStorage.setItem('nf.v2.demo_session', JSON.stringify({
       version: 2, isAuthenticated: true, role: 'admin', displayName: 'Demo administrator',
@@ -186,7 +188,8 @@ test('staff permission is derived from the connected server, not a demo role', a
     });
     expect(denied.status()).toBe(403);
     await page.goto('/admin/orders');
-    await expect(page.getByRole('heading', { name: 'Console access unavailable' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Wholesale orders' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   } finally {
     await db.staffAccess.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
@@ -199,11 +202,11 @@ for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     for (const [path, heading, notice] of [
       ['/account/auth', 'Welcome back', 'Sign in with your existing customer account.'],
-      ['/account/auth?view=register', 'Create your account', 'Customer registration is not available yet.'],
+      ['/account/auth?view=register', 'Create your account', 'Create a customer account to save your cart'],
       ['/account/auth?view=verify', 'Verify your email', 'No verification email has been sent.'],
       ['/account/recover-password', 'Recover your access', 'No recovery email will be sent.'],
       ['/account/recover-password?view=reset', 'Reset your password', 'No password has been changed.'],
-      ['/distributor/auth', 'Partner access', 'Applying does not create or approve an account.'],
+      ['/distributor/auth', 'Partner access', 'Sign in with the distributor account provided by Nature Field'],
     ]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -225,6 +228,6 @@ for (const width of [390, 768, 1440]) {
     await expect(page).toHaveURL(/\/account\/auth\?next=/);
     const next = new URL(page.url()).searchParams.get('next');
     expect(next).toBe('/account/orders?filter=recent');
-    await expect(page.getByText('The requested page is not connected yet. Signing in opens your account instead.')).toBeVisible();
+    await expect(page.getByText('The requested page is not connected yet. Signing in opens your account instead.')).toHaveCount(0);
   });
 }

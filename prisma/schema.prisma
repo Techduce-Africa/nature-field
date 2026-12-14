@@ -8,9 +8,9 @@ datasource db {
 }
 
 model User {
-  id            String       @id
+  id            String             @id
   name          String
-  email         String       @unique
+  email         String             @unique
   emailVerified Boolean
   image         String?
   createdAt     DateTime
@@ -19,13 +19,202 @@ model User {
   accounts      Account[]
   staff         StaffAccess?
   customer      CustomerAccess?
+  distributor   DistributorAccess?
+  notifications Notification[]
+  tickets       SupportTicket[]
+}
+
+enum DistributorStatus {
+  active
+  suspended
+}
+
+model DistributorAccess {
+  userId       String                   @id
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName String                   @db.VarChar(120)
+  status       DistributorStatus        @default(active)
+  tierId       String?
+  tier         WholesaleTier?           @relation(fields: [tierId], references: [id], onDelete: SetNull)
+  createdAt    DateTime                 @default(now())
+  cartItems    WholesaleCartItem[]
+  orders       WholesaleOrder[]
+  ledger       DistributorLedgerEntry[]
+  referralCode String?                  @unique @db.VarChar(20)
+  referredById String?
+  referredBy   DistributorAccess?       @relation("DistributorReferrals", fields: [referredById], references: [userId], onDelete: SetNull)
+  referrals    DistributorAccess[]      @relation("DistributorReferrals")
+  phone        String                   @default("") @db.VarChar(30)
+  city         String                   @default("") @db.VarChar(80)
+  state        String                   @default("") @db.VarChar(80)
+}
+
+enum ProductStatus {
+  draft
+  active
+  archived
+}
+
+model Product {
+  id          String           @id @default(uuid())
+  name        String           @db.VarChar(150)
+  slug        String           @unique @db.VarChar(120)
+  description String           @default("") @db.VarChar(4000)
+  category    String           @default("") @db.VarChar(60)
+  status      ProductStatus    @default(draft)
+  mediaIds    String[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  variants    ProductVariant[]
+
+  @@index([status, category])
+}
+
+model ProductVariant {
+  id               String               @id @default(uuid())
+  productId        String
+  product          Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku              String               @unique @db.VarChar(60)
+  name             String               @db.VarChar(100)
+  retailPriceMinor Int?
+  stockOnHand      Int                  @default(0)
+  stockReserved    Int                  @default(0)
+  lowStockAt       Int?
+  active           Boolean              @default(true)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  movements        StockMovement[]
+  offers           WholesaleOffer[]
+  cartItems        WholesaleCartItem[]
+  orderLines       WholesaleOrderLine[]
+  retailCartItems  RetailCartItem[]
+  retailOrderLines RetailOrderLine[]
+}
+
+model StockMovement {
+  id            String         @id @default(uuid())
+  variantId     String
+  variant       ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  type          String         @db.VarChar(30)
+  quantity      Int
+  onHandAfter   Int
+  reservedAfter Int
+  reason        String         @default("") @db.VarChar(300)
+  reference     String         @default("") @db.VarChar(60)
+  actorId       String
+  createdAt     DateTime       @default(now())
+
+  @@index([variantId, createdAt])
+}
+
+model WholesaleSettings {
+  id                  Int      @id @default(1)
+  enabled             Boolean  @default(false)
+  currency            String   @default("NGN") @db.Char(3)
+  minOrderMinor       Int?
+  // Basis points (1/100 of a percent). Null means the business has not configured the reward.
+  cashbackBasisPoints Int?
+  referralBasisPoints Int?
+  version             Int      @default(1)
+  updatedAt           DateTime @updatedAt
+  updatedById         String?
+}
+
+model WholesaleTier {
+  id           String              @id @default(uuid())
+  name         String              @unique @db.VarChar(80)
+  description  String              @default("") @db.VarChar(300)
+  active       Boolean             @default(true)
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  offers       WholesaleOffer[]
+  distributors DistributorAccess[]
+}
+
+model WholesaleOffer {
+  id             String         @id @default(uuid())
+  tierId         String
+  tier           WholesaleTier  @relation(fields: [tierId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  packSize       Int
+  minPacks       Int
+  packPriceMinor Int
+  active         Boolean        @default(true)
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([tierId, variantId])
+}
+
+model WholesaleCartItem {
+  distributorId String
+  distributor   DistributorAccess @relation(fields: [distributorId], references: [userId], onDelete: Cascade)
+  variantId     String
+  variant       ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  packs         Int
+  updatedAt     DateTime          @updatedAt
+
+  @@id([distributorId, variantId])
+}
+
+enum WholesaleOrderStatus {
+  submitted
+  approved
+  fulfilled
+  rejected
+  cancelled
+}
+
+model WholesaleOrder {
+  id              String               @id @default(uuid())
+  reference       String               @unique @db.VarChar(30)
+  distributorId   String
+  distributor     DistributorAccess    @relation(fields: [distributorId], references: [userId])
+  requestKey      String               @db.VarChar(80)
+  status          WholesaleOrderStatus @default(submitted)
+  tierName        String               @db.VarChar(80)
+  settingsVersion Int
+  tierVersion     Int
+  currency        String               @db.Char(3)
+  totalPacks      Int
+  totalUnits      Int
+  subtotalMinor   Int
+  note            String               @default("") @db.VarChar(500)
+  staffNote       String               @default("") @db.VarChar(500)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  lines           WholesaleOrderLine[]
+
+  @@unique([distributorId, requestKey])
+  @@index([status, createdAt])
+}
+
+model WholesaleOrderLine {
+  id             String         @id @default(uuid())
+  orderId        String
+  order          WholesaleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id])
+  sku            String         @db.VarChar(60)
+  productName    String         @db.VarChar(150)
+  variantName    String         @db.VarChar(100)
+  packs          Int
+  packSize       Int
+  units          Int
+  packPriceMinor Int
+  lineTotalMinor Int
 }
 
 model CustomerAccess {
-  userId      String  @id
-  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName String  @db.VarChar(100)
+  userId      String            @id
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName String            @db.VarChar(100)
   active      Boolean
+  phone       String            @default("") @db.VarChar(30)
+  addresses   CustomerAddress[]
+  cartItems   RetailCartItem[]
+  orders      RetailOrder[]
 }
 
 model Session {
@@ -51,8 +240,8 @@ model Account {
   accessToken           String?
   refreshToken          String?
   idToken               String?
-  accessTokenExpiresAt   DateTime?
-  refreshTokenExpiresAt  DateTime?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
   scope                 String?
   password              String?
   createdAt             DateTime
@@ -63,7 +252,7 @@ model Account {
 }
 
 model Verification {
-  id         String   @id
+  id         String    @id
   identifier String
   value      String
   expiresAt  DateTime
@@ -85,12 +274,90 @@ enum StaffStatus {
 }
 
 model StaffAccess {
-  userId String      @id
-  user   User        @relation(fields: [userId], references: [id])
-  role   StaffRole
-  status StaffStatus
-  drafts SettingDraft[]
-  events AuditEvent[]
+  userId    String            @id
+  user      User              @relation(fields: [userId], references: [id])
+  role      StaffRole
+  status    StaffStatus
+  drafts    SettingDraft[]
+  events    AuditEvent[]
+  media     MediaAsset[]
+  posts     ContentPost[]
+  revisions ContentRevision[]
+}
+
+enum MediaVisibility {
+  public
+  private
+}
+
+model MediaAsset {
+  id           String          @id @default(uuid())
+  storageKey   String          @unique
+  fileName     String          @db.VarChar(200)
+  title        String          @db.VarChar(200)
+  altText      String          @default("") @db.VarChar(300)
+  folder       String          @default("General") @db.VarChar(60)
+  mimeType     String          @db.VarChar(120)
+  kind         String          @db.VarChar(20)
+  sizeBytes    Int
+  checksum     String          @db.Char(64)
+  visibility   MediaVisibility @default(public)
+  uploadedById String
+  uploadedBy   StaffAccess     @relation(fields: [uploadedById], references: [userId])
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  featuredIn   ContentPost[]
+
+  @@index([kind, createdAt])
+  @@index([folder])
+}
+
+enum ContentStatus {
+  draft
+  scheduled
+  published
+  archived
+}
+
+model ContentPost {
+  id              String            @id @default(uuid())
+  type            String            @default("post") @db.VarChar(20)
+  title           String            @db.VarChar(200)
+  slug            String            @unique @db.VarChar(120)
+  excerpt         String            @default("") @db.VarChar(400)
+  blocks          Json
+  status          ContentStatus     @default(draft)
+  category        String            @default("") @db.VarChar(60)
+  tags            String[]
+  featuredMediaId String?
+  featuredMedia   MediaAsset?       @relation(fields: [featuredMediaId], references: [id], onDelete: SetNull)
+  seoTitle        String            @default("") @db.VarChar(70)
+  seoDescription  String            @default("") @db.VarChar(160)
+  authorId        String
+  author          StaffAccess       @relation(fields: [authorId], references: [userId])
+  authorName      String            @db.VarChar(100)
+  publishedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  revisions       ContentRevision[]
+
+  @@index([status, publishedAt])
+}
+
+model ContentRevision {
+  id        String        @id @default(uuid())
+  postId    String
+  post      ContentPost   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  version   Int
+  action    String        @db.VarChar(30)
+  title     String        @db.VarChar(200)
+  blocks    Json
+  status    ContentStatus
+  actorId   String
+  actor     StaffAccess   @relation(fields: [actorId], references: [userId])
+  createdAt DateTime      @default(now())
+
+  @@unique([postId, version])
 }
 
 model SettingDraft {
@@ -106,24 +373,268 @@ model SettingDraft {
 }
 
 model AuditEvent {
-  id            String      @id @default(uuid())
+  id            String       @id @default(uuid())
   actorId       String
-  actor         StaffAccess @relation(fields: [actorId], references: [userId])
+  actor         StaffAccess  @relation(fields: [actorId], references: [userId])
   action        String
   resourceId    String
   correlationId String
-  occurredAt    DateTime    @default(now())
+  occurredAt    DateTime     @default(now())
   outbox        OutboxEvent?
 
   @@index([actorId, occurredAt])
 }
 
 model OutboxEvent {
-  id          String    @id @default(uuid())
-  auditId     String    @unique
+  id          String     @id @default(uuid())
+  auditId     String     @unique
   audit       AuditEvent @relation(fields: [auditId], references: [id])
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime   @default(now())
   processedAt DateTime?
 
   @@index([processedAt, createdAt])
+}
+
+// ---------- Retail commerce ----------
+model RetailSettings {
+  id                    Int      @id @default(1)
+  enabled               Boolean  @default(false)
+  currency              String   @default("NGN") @db.Char(3)
+  // Null means shipping charges have not been configured by the business.
+  flatShippingMinor     Int?
+  freeShippingFromMinor Int?
+  bankTransferEnabled   Boolean  @default(false)
+  bankTransferDetails   String   @default("") @db.VarChar(1000)
+  payOnDeliveryEnabled  Boolean  @default(false)
+  version               Int      @default(1)
+  updatedAt             DateTime @updatedAt
+  updatedById           String?
+}
+
+model CustomerAddress {
+  id         String         @id @default(uuid())
+  customerId String
+  customer   CustomerAccess @relation(fields: [customerId], references: [userId], onDelete: Cascade)
+  label      String         @default("") @db.VarChar(40)
+  recipient  String         @db.VarChar(100)
+  phone      String         @db.VarChar(30)
+  line1      String         @db.VarChar(150)
+  line2      String         @default("") @db.VarChar(150)
+  city       String         @db.VarChar(80)
+  state      String         @db.VarChar(80)
+  postalCode String         @default("") @db.VarChar(20)
+  country    String         @default("NG") @db.Char(2)
+  isDefault  Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([customerId])
+}
+
+model RetailCartItem {
+  customerId String
+  customer   CustomerAccess @relation(fields: [customerId], references: [userId], onDelete: Cascade)
+  variantId  String
+  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  quantity   Int
+  updatedAt  DateTime       @updatedAt
+
+  @@id([customerId, variantId])
+}
+
+enum RetailOrderStatus {
+  pending_payment
+  paid
+  processing
+  shipped
+  delivered
+  cancelled
+}
+
+enum PaymentStatus {
+  awaiting
+  paid
+  failed
+  refunded
+}
+
+model RetailOrder {
+  id              String            @id @default(uuid())
+  reference       String            @unique @db.VarChar(30)
+  customerId      String
+  customer        CustomerAccess    @relation(fields: [customerId], references: [userId])
+  requestKey      String            @db.VarChar(80)
+  status          RetailOrderStatus @default(pending_payment)
+  paymentMethod   String            @db.VarChar(30)
+  paymentStatus   PaymentStatus     @default(awaiting)
+  settingsVersion Int
+  currency        String            @db.Char(3)
+  totalItems      Int
+  subtotalMinor   Int
+  shippingMinor   Int
+  totalMinor      Int
+  shippingAddress Json
+  note            String            @default("") @db.VarChar(500)
+  staffNote       String            @default("") @db.VarChar(500)
+  trackingNumber  String            @default("") @db.VarChar(80)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  lines           RetailOrderLine[]
+
+  @@unique([customerId, requestKey])
+  @@index([status, createdAt])
+}
+
+model RetailOrderLine {
+  id             String         @id @default(uuid())
+  orderId        String
+  order          RetailOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id])
+  sku            String         @db.VarChar(60)
+  productName    String         @db.VarChar(150)
+  variantName    String         @db.VarChar(100)
+  quantity       Int
+  unitPriceMinor Int
+  lineTotalMinor Int
+}
+
+// Payments for retail or wholesale orders. Offline methods are recorded by staff; online providers by verified callbacks.
+model Payment {
+  id           String        @id @default(uuid())
+  orderType    String        @db.VarChar(10)
+  orderId      String
+  orderRef     String        @db.VarChar(30)
+  method       String        @db.VarChar(30)
+  providerRef  String?       @unique @db.VarChar(120)
+  amountMinor  Int
+  currency     String        @db.Char(3)
+  status       PaymentStatus
+  note         String        @default("") @db.VarChar(300)
+  recordedById String?
+  createdAt    DateTime      @default(now())
+
+  @@index([orderType, orderId])
+}
+
+// ---------- Distributor network ----------
+enum ApplicationStatus {
+  submitted
+  approved
+  rejected
+}
+
+model DistributorApplication {
+  id                String            @id @default(uuid())
+  reference         String            @unique @db.VarChar(30)
+  businessName      String            @db.VarChar(120)
+  contactName       String            @db.VarChar(100)
+  email             String            @db.VarChar(254)
+  phone             String            @db.VarChar(30)
+  city              String            @db.VarChar(80)
+  state             String            @db.VarChar(80)
+  businessType      String            @default("") @db.VarChar(60)
+  message           String            @default("") @db.VarChar(1500)
+  referralCode      String            @default("") @db.VarChar(20)
+  status            ApplicationStatus @default(submitted)
+  reviewNote        String            @default("") @db.VarChar(500)
+  reviewedById      String?
+  reviewedAt        DateTime?
+  distributorUserId String?
+  createdAt         DateTime          @default(now())
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+// One-time activation links for invited distributors. Only the SHA-256 hash of the token is stored.
+model ActivationToken {
+  tokenHash String    @id @db.Char(64)
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+enum LedgerType {
+  cashback
+  referral
+  adjustment
+  payout
+}
+
+enum LedgerStatus {
+  pending
+  available
+  paid
+  reversed
+}
+
+model DistributorLedgerEntry {
+  id            String            @id @default(uuid())
+  distributorId String
+  distributor   DistributorAccess @relation(fields: [distributorId], references: [userId], onDelete: Cascade)
+  type          LedgerType
+  status        LedgerStatus      @default(pending)
+  amountMinor   Int
+  currency      String            @db.Char(3)
+  orderId       String?
+  orderRef      String            @default("") @db.VarChar(30)
+  description   String            @default("") @db.VarChar(300)
+  createdById   String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([distributorId, type, orderId])
+  @@index([distributorId, createdAt])
+}
+
+// ---------- Engagement ----------
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String    @db.VarChar(40)
+  title     String    @db.VarChar(150)
+  body      String    @default("") @db.VarChar(500)
+  link      String    @default("") @db.VarChar(200)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+enum TicketStatus {
+  open
+  answered
+  closed
+}
+
+model SupportTicket {
+  id        String           @id @default(uuid())
+  reference String           @unique @db.VarChar(30)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portal    String           @db.VarChar(12)
+  subject   String           @db.VarChar(150)
+  orderRef  String           @default("") @db.VarChar(30)
+  status    TicketStatus     @default(open)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  messages  SupportMessage[]
+
+  @@index([status, updatedAt])
+  @@index([userId])
+}
+
+model SupportMessage {
+  id        String        @id @default(uuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  fromStaff Boolean
+  body      String        @db.VarChar(3000)
+  createdAt DateTime      @default(now())
 }

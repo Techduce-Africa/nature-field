@@ -13,14 +13,17 @@ export function ProductCard({
   onOpen,
   onAddToCart,
   orderingEnabled,
+  pendingVariantId,
 }: {
   product: Product;
   onOpen: (slug: string) => void;
   onAddToCart: (productId: string, variantId: string) => void;
   orderingEnabled: boolean;
+  pendingVariantId?: string | null;
 }) {
   const available = isProductAvailable(product);
-  const defaultVariant = getDefaultVariant(product);
+  const defaultVariant = product.variants.length ? getDefaultVariant(product) : undefined;
+  const priced = product.variants.some(v => v.retailAvailable !== false);
   const price = getStartingPriceNgn(product);
 
   return (
@@ -65,17 +68,18 @@ export function ProductCard({
         <div className="mt-3 pt-3 border-t border-[#F0EFE8] flex items-center justify-between gap-2">
           <div>
             <p className="text-[15px] font-semibold text-[#1D472D] tabular-nums font-mono">
-              {formatNgn(price)}
+              {priced ? formatNgn(price) : 'Not sold online'}
             </p>
             <p className="text-[11px] text-[#5A6258]">
-              {defaultVariant.sizeText} · Catalogue availability
+              {defaultVariant?.sizeText ?? 'No active options'} · Catalogue availability
             </p>
           </div>
-          {available && orderingEnabled ? (
+          {available && orderingEnabled && defaultVariant ? (
             <Button
               size="sm"
               onClick={() => onAddToCart(product.id, defaultVariant.id)}
               aria-label={`Add ${product.name} to cart`}
+              disabled={pendingVariantId === defaultVariant.id}
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Add</span>

@@ -1,0 +1,357 @@
+import { isDeveloperPreview } from '../../app/router';
+import { isConnectedPreviewPath } from './paths';
+import { FoundationApiError, request } from '../../services/foundationApi';
+import { foundationPath } from '../../services/foundationContracts';
+
+export type StockState = 'in' | 'low' | 'out';
+export type OrderStatus = 'submitted' | 'approved' | 'fulfilled' | 'rejected' | 'cancelled';
+export type ContentStatus = 'draft' | 'scheduled' | 'published' | 'archived';
+export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'spreadsheet' | 'presentation';
+
+export interface Workspace { id: 'admin' | 'distributor' | 'customer'; label: string; role: string; path: string }
+export interface Me { email: string; name: string; workspaces: Workspace[] }
+
+export interface Variant {
+  id: string; sku: string; name: string; retailPriceMinor: number | null; stockOnHand: number; stockReserved: number;
+  lowStockAt: number | null; active: boolean; updatedAt: string; available: number; state: StockState;
+}
+export interface ProductImage { id: string; url: string; alt: string }
+export interface Product {
+  id: string; name: string; slug: string; description: string; category: string; status: 'draft' | 'active' | 'archived';
+  mediaIds: string[]; images: ProductImage[]; variants: Variant[]; updatedAt: string; createdAt: string;
+}
+export interface InventoryItem extends Variant { product: { id: string; name: string; status: string } }
+export interface Movement {
+  id: string; type: string; quantity: number; onHandAfter: number; reservedAfter: number; reason: string;
+  reference: string | null; actorId: string; createdAt: string;
+}
+export interface Distributor {
+  id: string; email: string; businessName: string; status: 'active' | 'suspended'; tier: { id: string; name: string } | null;
+  createdAt: string; orderCount: number; orderValueMinor: number;
+}
+export interface Offer { variantId: string; packSize: number; minPacks: number; packPriceMinor: number; active: boolean }
+export interface Tier {
+  id: string; name: string; description: string; active: boolean; version: number; offers: Offer[]; _count: { distributors: number };
+}
+export interface WholesaleAdmin {
+  settings: { enabled: boolean; minOrderMinor: number | null; currency: string; version: number; updatedAt: string };
+  tiers: Tier[];
+  variants: { id: string; sku: string; name: string; active: boolean; product: { name: string; status: string } }[];
+  outstanding: string[];
+}
+export interface Order {
+  id: string; reference: string; status: OrderStatus; tierName: string; currency: string; totalPacks: number; totalUnits: number;
+  subtotalMinor: number; note: string; staffNote: string; createdAt: string; updatedAt: string;
+  distributor?: { businessName: string; user: { email: string } };
+}
+export interface OrderLine {
+  id: string; variantId: string; sku: string; productName: string; variantName: string; packs: number; packSize: number;
+  units: number; packPriceMinor: number; lineTotalMinor: number;
+}
+export interface OrderDetail extends Order { lines: OrderLine[]; settingsVersion?: number; tierVersion?: number }
+export interface Overview {
+  viewer: { email: string; role: string };
+  catalogue: { products: number; activeProducts: number; skus: number; stock: Record<StockState, number> };
+  distributors: Partial<Record<'active' | 'suspended', number>>;
+  wholesaleOrders: Partial<Record<OrderStatus, { count: number; valueMinor: number }>>;
+  content: Partial<Record<ContentStatus, number>>;
+  media: { files: number; bytes: number };
+  orderTrend: { day: string; valueMinor: number; count: number }[];
+  recentOrders: { id: string; reference: string; status: OrderStatus; subtotalMinor: number; currency: string; createdAt: string; distributor: { businessName: string } }[];
+}
+export interface MediaAsset {
+  id: string; fileName: string; title: string; altText: string; folder: string; mimeType: string; kind: MediaKind;
+  sizeBytes: number; visibility: 'public' | 'private'; createdAt: string; updatedAt: string; uploadedBy: string; url: string;
+}
+export interface MediaPage { total: number; page: number; pageSize: number; assets: MediaAsset[]; folders: string[]; storage: string | null }
+
+export type Block =
+  | { id: string; type: 'heading'; level: 2 | 3 | 4; text: string }
+  | { id: string; type: 'paragraph'; text: string }
+  | { id: string; type: 'list'; style: 'bulleted' | 'numbered'; items: string[] }
+  | { id: string; type: 'quote'; text: string; cite: string }
+  | { id: string; type: 'callout'; tone: 'info' | 'success' | 'warning'; title: string; text: string }
+  | { id: string; type: 'image'; mediaId: string; caption: string }
+  | { id: string; type: 'gallery'; mediaIds: string[]; caption: string }
+  | { id: string; type: 'video'; mediaId: string; caption: string }
+  | { id: string; type: 'audio'; mediaId: string; caption: string }
+  | { id: string; type: 'file'; mediaId: string; label: string }
+  | { id: string; type: 'embed'; url: string; caption: string }
+  | { id: string; type: 'button'; label: string; href: string; style: 'primary' | 'secondary' }
+  | { id: string; type: 'divider' };
+
+export interface PostFields {
+  type: 'post' | 'page'; title: string; slug: string; excerpt: string; blocks: Block[]; category: string; tags: string[];
+  featuredMediaId: string | null; seoTitle: string; seoDescription: string; authorName: string;
+}
+export interface PostSummary {
+  id: string; type: 'post' | 'page'; title: string; slug: string; status: ContentStatus; category: string; tags: string[];
+  authorName: string; publishedAt: string | null; updatedAt: string; featuredMediaId: string | null;
+}
+export interface PostDetail extends PostFields {
+  id: string; status: ContentStatus; publishedAt: string | null; updatedAt: string; createdAt: string;
+  revisions: { id: string; version: number; action: string; status: ContentStatus; createdAt: string; actor: string }[];
+}
+export interface PublicMedia { id: string; title: string; altText: string; kind: MediaKind; mimeType: string; fileName: string; sizeBytes: number; url: string }
+export interface PublicPost {
+  type: 'post' | 'page'; title: string; slug: string; excerpt: string; blocks: Block[]; category: string; tags: string[];
+  authorName: string; publishedAt: string; seoTitle: string; seoDescription: string; featuredMediaId: string | null;
+}
+export interface PublicPostSummary { slug: string; title: string; excerpt: string; category: string; tags: string[]; authorName: string; publishedAt: string; image: string | null }
+
+export interface QuoteLine {
+  variantId: string; sku: string; productName: string; variantName: string; packs: number; units: number; lineTotalMinor: number;
+  issues: string[]; available: number; offer: Offer | null;
+}
+export interface Quote {
+  currency: string; lines: QuoteLine[]; totalPacks: number; totalUnits: number; subtotalMinor: number; minOrderMinor: number | null;
+  issues: string[]; canSubmit: boolean;
+}
+export interface WholesaleSku { variantId: string; sku: string; name: string; packSize: number; minPacks: number; packPriceMinor: number; availablePacks: number }
+export interface WholesaleCatalogue {
+  enabled: boolean; currency: string; tier: { name: string; active: boolean } | null;
+  products: { id: string; name: string; slug: string; category: string; description: string; images: ProductImage[]; skus: WholesaleSku[] }[];
+}
+export interface DistributorMe {
+  email: string; businessName: string; tier: { name: string; active: boolean } | null;
+  orders: Partial<Record<OrderStatus, { count: number; valueMinor: number }>>;
+}
+export interface ActivityEvent { id: string; action: string; resourceId: string; correlationId: string; occurredAt: string; actor: string }
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') search.set(key, String(value));
+  const text = search.toString();
+  return text ? `?${text}` : '';
+};
+const get = <T,>(path: string) => request(path) as Promise<T>;
+const send = <T,>(path: string, method: string, data: object, key?: string) => request(path, method, data, key) as Promise<T>;
+
+export function newKey() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function uploadFile(file: File, options: { folder?: string; visibility?: 'public' | 'private'; replaceId?: string },
+  onProgress: (fraction: number) => void): Promise<MediaAsset> {
+  if (isDeveloperPreview(window.location.search) && !isConnectedPreviewPath(window.location.pathname)) return Promise.reject(new FoundationApiError(403, 'Uploads are disabled in the local simulation.'));
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(options.replaceId ? 'PUT' : 'POST', `${foundationPath}/admin/media${options.replaceId ? `/${options.replaceId}/file` : ''}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-NF-Request', 'foundation');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    if (options.folder) xhr.setRequestHeader('X-Folder', encodeURIComponent(options.folder));
+    if (options.visibility) xhr.setRequestHeader('X-Visibility', options.visibility);
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    xhr.onerror = () => reject(new FoundationApiError(0, 'The upload was interrupted. Check the connection and try again.'));
+    xhr.onload = () => {
+      let body: { asset?: MediaAsset; message?: string } | undefined;
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body?.asset) resolve(body.asset);
+      else reject(new FoundationApiError(xhr.status, xhr.status === 413 ? 'This file is larger than the upload limit.'
+        : body?.message ?? 'The upload failed.', xhr.getResponseHeader('X-Correlation-Id') ?? undefined));
+    };
+    xhr.send(file);
+  });
+}
+
+export const consoleApi = {
+  me: () => get<Me>('/me/workspaces'),
+  switchWorkspace: (workspace: Workspace['id']) => send<{ workspace: Workspace }>('/me/workspace', 'POST', { workspace }),
+  signOut: () => send('/auth/sign-out', 'POST', {}),
+  overview: () => get<Overview>('/admin/overview'),
+  products: (p: { q?: string; status?: string; category?: string }) => get<{ products: Product[]; categories: string[] }>(`/admin/products${qs(p)}`),
+  product: (id: string) => get<{ product: Product }>(`/admin/products/${id}`),
+  saveProduct: (data: object, id?: string) => send<{ id: string }>(id ? `/admin/products/${id}` : '/admin/products', id ? 'PUT' : 'POST', data),
+  inventory: (p: { q?: string; state?: string }) => get<{ items: InventoryItem[] }>(`/admin/inventory${qs(p)}`),
+  movements: (variantId: string) => get<{ movements: Movement[] }>(`/admin/variants/${variantId}/movements`),
+  adjustStock: (variantId: string, data: { type: 'receive' | 'adjust' | 'count'; quantity: number; reason: string }) =>
+    send<{ movement: Movement }>(`/admin/variants/${variantId}/stock`, 'POST', data),
+  distributors: () => get<{ distributors: Distributor[] }>('/admin/distributors'),
+  createDistributor: (data: { email: string; businessName: string; initialPassword: string; tierId: string | null }) =>
+    send<{ id: string }>('/admin/distributors', 'POST', data),
+  updateDistributor: (id: string, data: { businessName?: string; status?: 'active' | 'suspended'; tierId?: string | null }) =>
+    send(`/admin/distributors/${id}`, 'PATCH', data),
+  wholesale: () => get<WholesaleAdmin>('/admin/wholesale'),
+  saveWholesaleSettings: (data: { enabled: boolean; minOrderMinor: number | null }) => send('/admin/wholesale/settings', 'PUT', data),
+  createTier: (data: { name: string; description: string; active: boolean }) => send<{ tier: Tier }>('/admin/wholesale/tiers', 'POST', data),
+  saveTier: (id: string, data: { name: string; description: string; active: boolean; offers: Offer[] }) => send(`/admin/wholesale/tiers/${id}`, 'PUT', data),
+  orders: (p: { q?: string; status?: string }) => get<{ orders: Order[] }>(`/admin/wholesale/orders${qs(p)}`),
+  order: (id: string) => get<{ order: OrderDetail; movements: Movement[] }>(`/admin/wholesale/orders/${id}`),
+  transitionOrder: (id: string, to: 'approved' | 'fulfilled' | 'rejected' | 'cancelled', note: string) =>
+    send<{ order: Order }>(`/admin/wholesale/orders/${id}/transition`, 'POST', { to, note }),
+  media: (p: { q?: string; kind?: string; page?: number }) => get<MediaPage>(`/admin/media${qs(p)}`),
+  updateMedia: (id: string, data: { title?: string; altText?: string; folder?: string; visibility?: 'public' | 'private' }) =>
+    send<{ asset: MediaAsset }>(`/admin/media/${id}`, 'PATCH', data),
+  deleteMedia: (id: string) => request(`/admin/media/${id}`, 'DELETE'),
+  posts: (p: { q?: string; status?: string }) => get<{ posts: PostSummary[] }>(`/admin/content${qs(p)}`),
+  post: (id: string) => get<{ post: PostDetail; media: MediaAsset[] }>(`/admin/content/${id}`),
+  savePost: (data: PostFields & { expectedUpdatedAt?: string }, id?: string) =>
+    send<{ id: string; updatedAt: string }>(id ? `/admin/content/${id}` : '/admin/content', id ? 'PUT' : 'POST', data),
+  postStatus: (id: string, action: 'publish' | 'schedule' | 'unpublish' | 'archive', scheduledFor?: string) =>
+    send<{ status: ContentStatus; publishedAt: string | null; updatedAt: string }>(`/admin/content/${id}/status`, 'POST', { action, scheduledFor }),
+  deletePost: (id: string) => request(`/admin/content/${id}`, 'DELETE'),
+  activity: (action?: string) => get<{ events: ActivityEvent[] }>(`/admin/activity${qs({ action })}`),
+  distributorMe: () => get<DistributorMe>('/distributor/me'),
+  wholesaleCatalogue: () => get<WholesaleCatalogue>('/distributor/wholesale/catalogue'),
+  cart: () => get<Quote>('/distributor/wholesale/cart'),
+  setCart: (variantId: string, packs: number) => send<Quote>(`/distributor/wholesale/cart/${variantId}`, 'PUT', { packs }),
+  submitOrder: (note: string, key: string) => send<{ order: Order; replayed?: boolean }>('/distributor/wholesale/orders', 'POST', { note }, key),
+  myOrders: () => get<{ orders: Order[] }>('/distributor/wholesale/orders'),
+  myOrder: (id: string) => get<{ order: OrderDetail }>(`/distributor/wholesale/orders/${id}`),
+  cancelMyOrder: (id: string) => send<{ order: Order }>(`/distributor/wholesale/orders/${id}/cancel`, 'POST', {}),
+  publicPosts: () => get<{ posts: PublicPostSummary[] }>('/content/posts'),
+  publicPost: (slug: string) => get<{ post: PublicPost; media: PublicMedia[] }>(`/content/posts/${encodeURIComponent(slug)}`),
+};
+
+// ---------- Retail, customers, engagement and finance ----------
+export type RetailStatus = 'pending_payment' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type PaymentState = 'awaiting' | 'paid' | 'failed' | 'refunded';
+export const retailStatusLabel: Record<RetailStatus, string> = {
+  pending_payment: 'Awaiting payment', paid: 'Paid', processing: 'Being prepared', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled',
+};
+export const paymentMethodLabel: Record<string, string> = { bank_transfer: 'Bank transfer', pay_on_delivery: 'Pay on delivery' };
+export interface ShopVariant { id: string; sku: string; name: string; retailPriceMinor: number | null; availability: StockState; available: number }
+export interface ShopProduct { id: string; name: string; slug: string; description: string; category: string; images: ProductImage[]; variants: ShopVariant[] }
+export interface ShopSettings { enabled: boolean; currency: string; paymentMethods: { id: string; label: string }[]; flatShippingMinor: number | null; freeShippingFromMinor: number | null }
+export interface Address {
+  id: string; label: string; recipient: string; phone: string; line1: string; line2: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean;
+}
+export type AddressInput = Omit<Address, 'id' | 'country'>;
+export interface RetailLine {
+  variantId: string; sku: string; productName: string; productSlug: string; variantName: string; quantity: number; unitPriceMinor: number;
+  lineTotalMinor: number; available: number; issues: string[]; image: string | null;
+}
+export interface RetailQuote {
+  currency: string; lines: RetailLine[]; totalItems: number; subtotalMinor: number; shippingMinor: number; totalMinor: number;
+  freeShippingFromMinor: number | null; paymentMethods: { id: string; label: string }[]; issues: string[]; canCheckout: boolean;
+}
+export interface RetailOrder {
+  id: string; reference: string; status: RetailStatus; paymentMethod: string; paymentStatus: PaymentState; currency: string; totalItems: number;
+  subtotalMinor: number; shippingMinor: number; totalMinor: number; shippingAddress: Omit<Address, 'id' | 'isDefault'>; note: string; staffNote: string;
+  trackingNumber: string; createdAt: string; updatedAt: string;
+  customer?: { displayName: string; phone?: string; user: { email: string } };
+}
+export interface RetailOrderLine { id: string; variantId: string; sku: string; productName: string; variantName: string; quantity: number; unitPriceMinor: number; lineTotalMinor: number }
+export interface PaymentRecord {
+  id: string; orderType?: string; orderRef?: string; method: string; providerRef?: string | null; amountMinor: number; currency: string; status: PaymentState; note?: string; createdAt: string;
+}
+export interface CustomerOverview {
+  email: string; displayName: string; phone: string; currency: string; orders: Partial<Record<RetailStatus, { count: number; valueMinor: number }>>;
+  recentOrders: RetailOrder[]; unreadNotifications: number; openTickets: number; addresses: number; cartItems: number;
+}
+export interface AppNotification { id: string; kind: string; title: string; body: string; link: string; readAt: string | null; createdAt: string }
+export type TicketStatus = 'open' | 'answered' | 'closed';
+export interface Ticket {
+  id: string; reference: string; subject: string; orderRef: string; status: TicketStatus; portal: string; createdAt: string; updatedAt: string;
+  user?: { email: string; name: string }; _count?: { messages: number };
+}
+export interface TicketDetail extends Ticket { messages: { id: string; fromStaff: boolean; body: string; createdAt: string }[] }
+export interface RetailSettings {
+  enabled: boolean; currency: string; flatShippingMinor: number | null; freeShippingFromMinor: number | null; bankTransferEnabled: boolean;
+  bankTransferDetails: string; payOnDeliveryEnabled: boolean; version: number; updatedAt: string;
+}
+export interface CustomerSummary { id: string; email: string; displayName: string; phone: string; active: boolean; joinedAt: string; orderCount: number; orderValueMinor: number; lastOrderAt: string | null }
+export interface CustomerDetail { id: string; email: string; displayName: string; phone: string; active: boolean; joinedAt: string; addresses: Address[]; orders: RetailOrder[]; tickets: Ticket[] }
+export type LedgerType = 'cashback' | 'referral' | 'adjustment' | 'payout';
+export type LedgerStatus = 'pending' | 'available' | 'paid' | 'reversed';
+export interface LedgerEntry {
+  id: string; type: LedgerType; status: LedgerStatus; amountMinor: number; currency: string; orderRef: string; description: string; createdAt: string; businessName?: string; distributorId?: string;
+}
+export interface Earnings {
+  currency: string; rates: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }; totals: Record<LedgerStatus, number>;
+  paidOut: number; availableBalanceMinor: number; scheduledPayoutMinor: number; fulfilledPurchasesMinor: number; estimatedCashbackMinor: number | null; entries: LedgerEntry[];
+}
+export interface Referrals {
+  referralCode: string | null; referralBasisPoints: number | null; pendingApplications: number;
+  referrals: { id: string; businessName: string; status: string; joinedAt: string }[]; earned: Partial<Record<LedgerStatus, number>>;
+}
+export interface DistributorProfile { businessName: string; contactName: string; email: string; phone: string; city: string; state: string; createdAt: string; referralCode: string | null; tier: string | null }
+export interface Finance {
+  currency: string; rates: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }; entries: LedgerEntry[]; payments: PaymentRecord[];
+  retail: Partial<Record<PaymentState, { count: number; valueMinor: number }>>; wholesale: Partial<Record<OrderStatus, { count: number; valueMinor: number }>>;
+  ledger: { type: LedgerType; status: LedgerStatus; amountMinor: number }[];
+}
+export type Portal = 'customer' | 'distributor';
+
+export const platformApi = {
+  registerCustomer: (data: { name: string; email: string; password: string; consent: true }) => send('/customer/register', 'POST', data),
+  shopSettings: () => get<ShopSettings>('/shop/settings'),
+  shopProducts: () => get<{ products: ShopProduct[] }>('/catalogue/products'),
+  shopProduct: (slug: string) => get<{ product: ShopProduct }>(`/shop/products/${encodeURIComponent(slug)}`),
+  customerOverview: () => get<CustomerOverview>('/customer/overview'),
+  saveCustomerAccount: (data: { displayName: string; phone: string }) => send<{ email: string; displayName: string; phone: string }>('/customer/account', 'PUT', data),
+  addresses: () => get<{ addresses: Address[] }>('/customer/addresses'),
+  saveAddress: (data: AddressInput, id?: string) => send<{ address: Address }>(id ? `/customer/addresses/${id}` : '/customer/addresses', id ? 'PUT' : 'POST', data),
+  deleteAddress: (id: string) => request(`/customer/addresses/${id}`, 'DELETE'),
+  retailCart: () => get<RetailQuote>('/customer/cart'),
+  setRetailCart: (variantId: string, quantity: number) => send<RetailQuote>(`/customer/cart/${variantId}`, 'PUT', { quantity }),
+  checkout: (data: { addressId: string; paymentMethod: string; note: string }, key: string) =>
+    send<{ order: RetailOrder; replayed?: boolean }>('/customer/orders', 'POST', data, key),
+  customerOrders: () => get<{ orders: RetailOrder[] }>('/customer/orders'),
+  customerOrder: (id: string) => get<{ order: RetailOrder & { lines: RetailOrderLine[] }; payments: PaymentRecord[]; bankTransferDetails: string }>(`/customer/orders/${id}`),
+  cancelCustomerOrder: (id: string) => send<{ order: RetailOrder }>(`/customer/orders/${id}/cancel`, 'POST', {}),
+  notifications: () => get<{ notifications: AppNotification[]; unread: number }>('/notifications'),
+  readNotification: (id: string) => send(`/notifications/${id}/read`, 'POST', {}),
+  readAllNotifications: () => send('/notifications/read-all', 'POST', {}),
+  tickets: (portal: Portal) => get<{ tickets: Ticket[] }>(`/support/tickets${qs({ portal })}`),
+  ticket: (id: string) => get<{ ticket: TicketDetail }>(`/support/tickets/${id}`),
+  openTicket: (data: { portal: Portal; subject: string; orderRef: string; body: string }) => send<{ ticket: Ticket }>('/support/tickets', 'POST', data),
+  replyTicket: (id: string, body: string) => send(`/support/tickets/${id}/messages`, 'POST', { body }),
+  distributorProfile: () => get<{ profile: DistributorProfile }>('/distributor/profile'),
+  saveDistributorProfile: (data: { contactName: string; phone: string; city: string; state: string }) => send('/distributor/profile', 'PUT', data),
+  referrals: () => get<Referrals>('/distributor/referrals'),
+  createReferralCode: () => send<{ referralCode: string }>('/distributor/referrals/code', 'POST', {}),
+  earnings: () => get<Earnings>('/distributor/earnings'),
+  // Staff
+  retailSettings: () => get<{ settings: RetailSettings }>('/admin/retail/settings'),
+  saveRetailSettings: (data: Omit<RetailSettings, 'currency' | 'version' | 'updatedAt'>) => send<{ settings: RetailSettings }>('/admin/retail/settings', 'PUT', data),
+  retailOrders: (p: { q?: string; status?: string }) => get<{ orders: RetailOrder[] }>(`/admin/retail/orders${qs(p)}`),
+  retailOrder: (id: string) => get<{ order: RetailOrder & { lines: RetailOrderLine[] }; movements: Movement[]; payments: PaymentRecord[]; next: RetailStatus[] }>(`/admin/retail/orders/${id}`),
+  transitionRetailOrder: (id: string, data: { to: 'processing' | 'shipped' | 'delivered' | 'cancelled'; note: string; trackingNumber?: string }) =>
+    send<{ order: RetailOrder }>(`/admin/retail/orders/${id}/transition`, 'POST', data),
+  recordRetailPayment: (id: string, data: { status: 'paid' | 'refunded'; providerRef: string; note: string }) =>
+    send<{ order: RetailOrder }>(`/admin/retail/orders/${id}/payment`, 'POST', data),
+  customers: (q?: string) => get<{ customers: CustomerSummary[] }>(`/admin/customers${qs({ q })}`),
+  customer: (id: string) => get<{ customer: CustomerDetail }>(`/admin/customers/${id}`),
+  setCustomerActive: (id: string, active: boolean) => send(`/admin/customers/${id}`, 'PATCH', { active }),
+  supportQueue: (status?: string) => get<{ tickets: Ticket[] }>(`/admin/support${qs({ status })}`),
+  supportTicket: (id: string) => get<{ ticket: TicketDetail }>(`/admin/support/${id}`),
+  answerTicket: (id: string, body: string, close: boolean) => send(`/admin/support/${id}/messages`, 'POST', { body, close }),
+  setTicketStatus: (id: string, status: 'open' | 'closed') => send(`/admin/support/${id}/status`, 'POST', { status }),
+  finance: () => get<Finance>('/admin/finance'),
+  saveRates: (data: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }) => send('/admin/finance/rates', 'PUT', data),
+  addLedgerEntry: (data: { distributorId: string; type: 'adjustment' | 'payout'; amountMinor: number; description: string }) => send('/admin/finance/ledger', 'POST', data),
+  setLedgerStatus: (id: string, status: 'available' | 'paid' | 'reversed') => send(`/admin/finance/ledger/${id}/status`, 'POST', { status }),
+};
+
+export function errorText(failure: unknown, fallback = 'Something went wrong. Try again.') {
+  if (failure instanceof FoundationApiError) return [failure.message, failure.correlationId && `Reference ${failure.correlationId}`].filter(Boolean).join(' · ');
+  return fallback;
+}
+export const isStatus = (failure: unknown, status: number) => failure instanceof FoundationApiError && failure.status === status;
+
+export function formatMoney(minor: number | null | undefined, currency = 'NGN') {
+  if (minor === null || minor === undefined) return '—';
+  return new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(minor / 100);
+}
+export const toMinor = (value: string) => {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const number = Number(trimmed.replace(/,/g, ''));
+  return Number.isFinite(number) && number >= 0 ? Math.round(number * 100) : Number.NaN;
+};
+export const fromMinor = (minor: number | null | undefined) => (minor === null || minor === undefined ? '' : (minor / 100).toFixed(2));
+export function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+export const formatDate = (value: string | null | undefined, withTime = false) => value
+  ? new Date(value).toLocaleString('en-GB', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }) : '—';

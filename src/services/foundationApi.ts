@@ -1,12 +1,13 @@
 import { isDeveloperPreview } from '../app/router';
+import { isConnectedPreviewPath } from '../features/console/paths';
 import { foundationPath, type CustomerProfile, type FoundationDraft, type FoundationSession, type StaffDashboard } from './foundationContracts';
 
 export class FoundationApiError extends Error {
   constructor(readonly status: number, message: string, readonly correlationId?: string) { super(message); }
 }
 
-async function request(path: string, method = 'GET', data?: object, key?: string): Promise<unknown> {
-  if (isDeveloperPreview(window.location.search)) {
+export async function request(path: string, method = 'GET', data?: object, key?: string): Promise<unknown> {
+  if (isDeveloperPreview(window.location.search) && !isConnectedPreviewPath(window.location.pathname)) {
     throw new FoundationApiError(403, 'Connected services are disabled in the local simulation.');
   }
   const headers: Record<string, string> = { 'X-NF-Request': 'foundation' };

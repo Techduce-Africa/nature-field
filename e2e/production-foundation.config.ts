@@ -15,7 +15,7 @@ process.env.BETTER_AUTH_URL = baseURL;
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['foundation.spec.ts', 'staging.spec.ts'],
+  testMatch: ['foundation.spec.ts', 'staging.spec.ts', 'platform.spec.ts', 'journeys.spec.ts'],
   outputDir: '../test-results/production-foundation',
   use: { baseURL, channel: process.env.CI ? undefined : 'chrome' },
   webServer: {
@@ -24,6 +24,6 @@ export default defineConfig({
     env: { PORT: String(port), NODE_ENV: 'test' },
     url: `${baseURL}/api/foundation/v1/ready`,
     reuseExistingServer: false,
-    timeout: 120000,
+    timeout: 240000,
   },
 });

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useAppState } from '../../app/AppStateContext';
+import { CmsArticle, CmsArticleLoading, useCmsPost, useCmsPosts } from './CmsContent';
 import { useRouter } from '../../app/router';
 import { ProductCard } from '../../components/ProductCard';
 import { InlineErrorAlert, NotFoundRecovery } from '../../components/shared';
@@ -363,13 +364,13 @@ export function HelpPage() {
       topic: 'Ordering',
       question: 'How do I place an order on the Nature Field Storefront?',
       answer:
-        'Online ordering is not available yet. The catalogue is for product discovery only, and the website cannot accept or submit an order. Contact Nature Field directly for product enquiries.',
+        'Browse the shop, sign in or create a customer account, add products to your cart and choose a saved delivery address. Checkout shows the available payment methods and delivery charges. Your account tracks submitted orders and delivery updates.',
     },
     {
       topic: 'Payment',
       question: 'When is payment considered confirmed?',
       answer:
-        'Online payment is not available. No payment is accepted and no order is created through this website.',
+        'The available payment methods appear at checkout. Bank transfers and pay-on-delivery payments are confirmed by Nature Field after receipt; submitting an order does not automatically confirm payment. View your order for payment instructions and status.',
     },
     {
       topic: 'Delivery',
@@ -825,12 +826,20 @@ export function DistributorApplicationPage() {
 
 // SC-009 Blog
 export function BlogPage() {
-  const { articles } = useAppState();
+  const { articles: bundled } = useAppState();
+  const { posts: cmsPosts, error: cmsError } = useCmsPosts();
   const { navigate } = useRouter();
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
 
-  const categories = ['All', 'Washday Guides', 'Protective Styles', 'Botanical Ingredients'];
+  const cmsSlugs = new Set(cmsPosts.map((p) => p.slug));
+  const articles = [
+    ...cmsPosts.map((p) => ({ id: `cms-${p.slug}`, slug: p.slug, title: p.title, excerpt: p.excerpt, category: p.category,
+      coverImage: p.image ?? '/assets/aistudio/NF_Botanical_Still_Life_Concept_32a5e8a5.jpg',
+      readTime: new Date(p.publishedAt).toLocaleDateString('en-NG', { dateStyle: 'medium' }) })),
+    ...bundled.filter((a) => !cmsSlugs.has(a.slug)),
+  ];
+  const categories = ['All', ...new Set(['Washday Guides', 'Protective Styles', 'Botanical Ingredients', ...cmsPosts.map((p) => p.category).filter(Boolean)])];
   const filtered = articles.filter((a) => {
     const matchCat = category === 'All' || a.category === category;
     const matchQ =
@@ -855,6 +864,9 @@ export function BlogPage() {
       </section>
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
 
+      {cmsError && <p role="alert" className="mb-6 rounded-lg border border-[#F2B8B5] bg-white p-4 text-sm text-[#A32A24]">
+        Recently published articles could not be loaded. Please try again later.
+      </p>}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
@@ -939,6 +951,28 @@ export function BlogPage() {
 
 // SC-010 Article Detail
 export function ArticleDetailPage({ slug }: { slug: string }) {
+  const cms = useCmsPost(slug);
+  if (cms.status === 'ready') return <CmsArticle post={cms.post} media={cms.media} />;
+  if (cms.status === 'loading') return <CmsArticleLoading />;
+  if (cms.status === 'error') return <CmsUnavailable />;
+  return <BundledArticle slug={slug} />;
+}
+
+function CmsUnavailable() {
+  return <main className="mx-auto max-w-3xl px-4 py-14 sm:px-6"><div role="alert" className="rounded-lg border border-[#F2B8B5] bg-white p-5 text-[#A32A24]">
+    This content could not be loaded. Please try again later.
+  </div></main>;
+}
+
+export function CmsPageRoute({ slug }: { slug: string }) {
+  const cms = useCmsPost(slug);
+  if (cms.status === 'ready' && cms.post.type === 'page') return <CmsArticle post={cms.post} media={cms.media} />;
+  if (cms.status === 'loading') return <CmsArticleLoading />;
+  if (cms.status === 'error') return <CmsUnavailable />;
+  return <NotFoundRecovery entityLabel="Page" identifier={slug} backLabel="Home" backRoute="/" secondaryLabel="Browse Shop" secondaryRoute="/shop" />;
+}
+
+function BundledArticle({ slug }: { slug: string }) {
   const { articles, products, addToCart, simulation } = useAppState();
   const { navigate } = useRouter();
   const orderingEnabled = isLocalPreview(simulation);

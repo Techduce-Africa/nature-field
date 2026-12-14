@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
@@ -9,10 +9,10 @@ declare const __NF_DEMO__: boolean;
 declare const __NF_INSPECTOR__: boolean;
 
 const CATEGORIES = [
-  { name: 'Organic', route: 'Organic', image: '/assets/catalog/miracle-oil.jpg', description: 'Botanical care for hair and scalp.' },
   { name: 'Hair Shampoo', route: 'Hair Shampoo', image: '/assets/catalog/shampoo.jpg', description: 'A thoughtful start to washday.' },
   { name: 'Hair Conditioner', route: 'Hair Conditioner', image: '/assets/catalog/mentholated-conditioner.jpg', description: 'Care for softness and manageability.' },
   { name: 'Hair Cream', route: 'Hair Cream', image: '/assets/catalog/herbal-cream.jpg', description: 'Everyday care for hair and scalp.' },
+  { name: 'Organic', route: 'Organic', image: '/assets/catalog/miracle-oil.jpg', description: 'Botanical care for hair and scalp.' },
   { name: 'Styling Gel', route: 'Styling & Care', image: '/assets/catalog/styling-gel.jpg', description: 'A finishing touch for your style.' },
 ];
 
@@ -57,6 +57,16 @@ export function HomePage() {
   const publishedProducts = products.filter((product) => product.published);
   const selectedProducts = publishedProducts.filter((product) => product.featured);
   const featuredProducts = (selectedProducts.length ? selectedProducts : publishedProducts).slice(0, 4);
+
+  const categoryData = useMemo(() => {
+    return CATEGORIES.map(cat => {
+      const catProds = publishedProducts.filter(p => p.category === cat.name);
+      const startingPrice = catProds.length
+        ? Math.min(...catProds.map(p => getStartingPriceNgn(p) || Infinity).filter(v => isFinite(v)))
+        : null;
+      return { ...cat, count: catProds.length, startingPrice: startingPrice && isFinite(startingPrice) ? startingPrice : null };
+    });
+  }, [publishedProducts]);
 
   useEffect(() => {
     if (failedImages.includes(heroImage) && loadedImages.length) setHeroImage(loadedImages[0]);
@@ -106,7 +116,29 @@ export function HomePage() {
 
   return (
     <div className="nf-home">
+      {/* Hero — text first (above image on mobile), side-by-side on desktop */}
       <section className="home-hero" aria-labelledby="home-hero-heading">
+        <div className="home-hero-copy">
+          <div className="home-hero-inner">
+            <div>
+              <p className="home-eyebrow">New Nature Beauty Cosmetics Ltd</p>
+              <h1 id="home-hero-heading" className="home-display">Make Your Hair<br /><em>Blossom.</em></h1>
+            </div>
+            <div className="home-hero-introduction">
+              <p className="home-hero-description">
+                Shampoo, conditioner, hair cream, scalp care and styling gel from Nature Field.
+              </p>
+              <div className="home-actions">
+                <button type="button" className="home-button home-button-primary" onClick={() => navigate('/shop')}>
+                  Shop products <ArrowRight size={17} aria-hidden="true" />
+                </button>
+                <button type="button" className="home-text-link" onClick={() => navigate('/distributors')}>
+                  Become a distributor <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div className="home-hero-image">
           {HERO_IMAGES.map((image, index) => (
             <div key={image.src} className={`home-hero-frame${index === heroImage ? ' is-active' : ''}`} aria-hidden="true">
@@ -139,55 +171,40 @@ export function HomePage() {
             </div>
           )}
         </div>
-        <div className="home-hero-copy">
-          <div className="home-hero-inner">
-            <div>
-              <p className="home-eyebrow">Botanical care / African hair</p>
-              <h1 id="home-hero-heading" className="home-display">Make Your Hair<br /><em>Blossom.</em></h1>
-            </div>
-            <div className="home-hero-introduction">
-              <p className="home-hero-description">
-                Nourishing haircare for natural, relaxed and treated hair, created for the textures and routines of Nigerian life.
-              </p>
-              <div className="home-actions">
-                <button type="button" className="home-button home-button-light" onClick={() => navigate('/shop')}>
-                  Shop Now <ArrowRight size={17} aria-hidden="true" />
-                </button>
-                <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/distributors')}>
-                  Explore the programme <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
         <a className="home-hero-scroll" href="#home-collection">
           Explore the collection <ChevronDown size={16} aria-hidden="true" />
         </a>
       </section>
 
+      {/* Categories — first commerce section after hero */}
       <section id="home-collection" tabIndex={-1} className="home-section home-categories" aria-labelledby="category-heading">
         <div className="home-wrap">
           <div className="home-section-heading" data-home-reveal>
             <div>
-              <p className="home-eyebrow">The collection</p>
+              <p className="home-eyebrow">Shop by category</p>
               <h2 id="category-heading" className="home-heading">Find your kind of care.</h2>
             </div>
             <p>From the first cleanse to the finishing touch, discover care for every part of your routine.</p>
           </div>
           <div className="home-category-rail" aria-label="Product categories">
-            {CATEGORIES.map((category) => (
+            {categoryData.map((cat) => (
               <button
                 type="button"
-                key={category.name}
+                key={cat.name}
                 className="home-category"
-                onClick={() => navigate(`/shop/category/${encodeURIComponent(category.route)}`)}
+                onClick={() => navigate(`/shop/category/${encodeURIComponent(cat.route)}`)}
               >
                 <span className="home-category-image">
-                  <img src={category.image} alt="" loading="lazy" />
+                  <img src={cat.image} alt="" loading="lazy" />
                   <span className="home-category-arrow"><ArrowRight size={18} aria-hidden="true" /></span>
                 </span>
-                <span className="home-category-title">{category.name}</span>
-                <span className="home-category-description">{category.description}</span>
+                <span className="home-category-title">{cat.name}</span>
+                <span className="home-category-description">
+                  {cat.count > 0
+                    ? `${cat.count} product${cat.count !== 1 ? 's' : ''}${cat.startingPrice ? ` from ${formatNgn(cat.startingPrice)}` : ''}`
+                    : cat.description}
+                </span>
+                <span className="home-category-shop-now">Shop now →</span>
               </button>
             ))}
           </div>
@@ -195,44 +212,15 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="home-section home-intro">
-        <div className="home-wrap home-editorial-grid">
-          <div className="home-editorial-image home-reveal-image" data-home-reveal>
-            <img src="/assets/revamp/natural-curls-botanical.jpg" alt="Woman with natural curls beside greenery" loading="lazy" />
-            <span>THE NATURE FIELD WAY</span>
-          </div>
-          <div className="home-editorial-copy" data-home-reveal>
-            <p className="home-eyebrow">Care that understands</p>
-            <h2 className="home-heading">Your hair deserves care that lets it be <em>itself.</em></h2>
-            <p>Nature Field focuses on clear routines and thoughtful formulations for textured, natural and treated hair.</p>
-            <p>Made for the little rituals that make a difference to your day.</p>
-            <button type="button" className="home-text-link" onClick={() => navigate('/about')}>
-              Discover our story <ArrowRight size={17} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section className="home-philosophy">
-        <div className="home-wrap home-philosophy-inner" data-home-reveal>
-          <p className="home-eyebrow">A more considered routine</p>
-          <h2>Care for your hair.<br /><em>Make space for you.</em></h2>
-          <div className="home-philosophy-list">
-            <div><p>Choose care for your hair and your routine.</p></div>
-            <div><p>Explore options for natural, relaxed and treated hair.</p></div>
-            <div><p>Find guidance and support along the way.</p></div>
-          </div>
-        </div>
-      </section>
-
+      {/* Featured products — immediately after categories */}
       <section className="home-featured" aria-labelledby="featured-heading">
         <div className="home-wrap">
-          <div className="home-section-heading home-section-heading-dark" data-home-reveal>
+          <div className="home-section-heading" data-home-reveal>
             <div>
-              <p className="home-eyebrow">The Nature Field range</p>
-              <h2 id="featured-heading" className="home-heading">The essentials, <em>considered.</em></h2>
+              <p className="home-eyebrow">From across the range</p>
+              <h2 id="featured-heading" className="home-heading">Explore our <em>products.</em></h2>
             </div>
-            <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/shop')}>
+            <button type="button" className="home-text-link" onClick={() => navigate('/shop')}>
               View the full collection <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
@@ -289,6 +277,37 @@ export function HomePage() {
             </>
           ) : <p>Our collection is currently unavailable. Please check back later.</p>}
           <p className="home-catalogue-note">Product information, prices and availability are illustrative.</p>
+        </div>
+      </section>
+
+      {/* Editorial story — care that understands */}
+      <section className="home-section home-intro">
+        <div className="home-wrap home-editorial-grid">
+          <div className="home-editorial-image home-reveal-image" data-home-reveal>
+            <img src="/assets/revamp/natural-curls-botanical.jpg" alt="Woman with natural curls beside greenery" loading="lazy" />
+            <span>THE NATURE FIELD WAY</span>
+          </div>
+          <div className="home-editorial-copy" data-home-reveal>
+            <p className="home-eyebrow">Care that understands</p>
+            <h2 className="home-heading">Your hair deserves care that lets it be <em>itself.</em></h2>
+            <p>Nature Field focuses on clear routines and thoughtful formulations for textured, natural and treated hair.</p>
+            <p>Made for the little rituals that make a difference to your day.</p>
+            <button type="button" className="home-text-link" onClick={() => navigate('/about')}>
+              Discover our story <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="home-philosophy">
+        <div className="home-wrap home-philosophy-inner" data-home-reveal>
+          <p className="home-eyebrow">A more considered routine</p>
+          <h2>Care for your hair.<br /><em>Make space for you.</em></h2>
+          <div className="home-philosophy-list">
+            <div><p>Choose care for your hair and your routine.</p></div>
+            <div><p>Explore options for natural, relaxed and treated hair.</p></div>
+            <div><p>Find guidance and support along the way.</p></div>
+          </div>
         </div>
       </section>
 

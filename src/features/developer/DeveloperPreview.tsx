@@ -5,6 +5,7 @@ import { useAppState } from '../../app/AppStateContext';
 import { getRoleDisplayLabel } from '../../domain/permissions';
 import type { DemoPersonaPreset } from '../../types';
 import { experiences, findInspectionScreen, inspectionScreens, previewPersona, status } from './screens';
+import { isConnectedPreviewPath } from '../console/paths';
 
 type Experience = keyof typeof experiences;
 const homes: Record<Experience, string> = {
@@ -61,10 +62,17 @@ function Inspector() {
             </div>
             <button type="button" className={control} aria-label="Close developer navigation" onClick={() => dialog.current?.close()}><X size={17} aria-hidden="true" /></button>
           </div>
-          <p className="rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#704607]">
-            <strong>Local simulation · {getRoleDisplayLabel(activeRole)}</strong><br />
-            Fictional records and tab-local changes only. No live accounts, orders, payments or stock changes.
-          </p>
+          {isConnectedPreviewPath(pathname) ? (
+            <p className="rounded-lg bg-[#E8F1EA] p-2 text-xs text-[#163823]">
+              <strong>Connected screen · local development database</strong><br />
+              Uses real local accounts and APIs. Changes here persist in the development database; production is never contacted.
+            </p>
+          ) : (
+            <p className="rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#704607]">
+              <strong>Local simulation · {getRoleDisplayLabel(activeRole)}</strong><br />
+              Fictional records and tab-local changes only. No live accounts, orders, payments or stock changes.
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5" aria-label="Switch experience">
             {Object.entries(experiences).map(([key, label]) => (
               <button type="button" key={key} className={control} aria-pressed={experience === key}

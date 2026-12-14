@@ -23,8 +23,11 @@ import {
   canReviewApplications,
   canReviewKyc,
 } from './domain/permissions';
-const ConnectedAdminDashboard = lazy(() => import('./features/admin/ConnectedAdminDashboard').then((module) => ({ default: module.ConnectedAdminDashboard })));
-const ConnectedCustomerAccount = lazy(() => import('./features/customer/ConnectedCustomerAccount').then((module) => ({ default: module.ConnectedCustomerAccount })));
+import { adminConsolePaths, isCustomerPath, isDistributorPath } from './features/console/paths';
+const AdminConsole = lazy(() => import('./features/console/AdminConsole').then((module) => ({ default: module.AdminConsole })));
+const DistributorCentre = lazy(() => import('./features/console/DistributorCentre').then((module) => ({ default: module.DistributorCentre })));
+const CustomerPortal = lazy(() => import('./features/console/CustomerPortal').then((module) => ({ default: module.CustomerPortal })));
+const ConnectedStorefront = lazy(() => import('./features/console/CustomerPortal').then((module) => ({ default: module.ConnectedStorefront })));
 const AdminApplicationsPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminApplicationsPage })));
 const AdminCustomersPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminCustomersPage })));
 const AdminDashboardPage = lazy(() => import('./features/admin/AdminOpsPages').then((module) => ({ default: module.AdminDashboardPage })));
@@ -73,8 +76,10 @@ const HomePage = lazy(() => import('./features/public/HomePage').then((module) =
 const AboutPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.AboutPage })));
 const ArticleDetailPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.ArticleDetailPage })));
 const BlogPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.BlogPage })));
+const CmsPageRoute = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.CmsPageRoute })));
 const ContactPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.ContactPage })));
 const DistributorApplicationPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorApplicationPage })));
+const ConnectedDistributorApplication = lazy(() => import('./features/public/ConnectedDistributorApplication').then((module) => ({ default: module.ConnectedDistributorApplication })));
 const DistributorFaqPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorFaqPage })));
 const DistributorOpportunityPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.DistributorOpportunityPage })));
 const HelpPage = lazy(() => import('./features/public/PublicPages').then((module) => ({ default: module.HelpPage })));
@@ -320,6 +325,15 @@ function RouteView() {
     : normalized === '/distributor/dashboard' ? '/distributor'
     : normalized;
 
+  if (__NF_CONNECTED__ && (cleanPath === '/distributors/apply' || cleanPath === '/distributor/application-status')) {
+    return <PublicCommerceLayout><ConnectedDistributorApplication key={cleanPath} status={cleanPath === '/distributor/application-status'} /></PublicCommerceLayout>;
+  }
+
+  if (__NF_CONNECTED__ && (cleanPath === '/cart' || cleanPath === '/checkout')) return <CustomerPortal path="/account/cart" />;
+  if (__NF_CONNECTED__ && (cleanPath === '/shop' || cleanPath === '/search' || /^\/product\/[^/]+$/.test(cleanPath) || /^\/shop\/category\/[^/]+$/.test(cleanPath))) {
+    return <PublicCommerceLayout><ConnectedStorefront key={cleanPath} slug={matchRoutePattern('/product/:slug', cleanPath)?.slug} category={matchRoutePattern('/shop/category/:slug', cleanPath)?.slug} /></PublicCommerceLayout>;
+  }
+
   if (!demo) {
     if (cleanPath === '/cart' || cleanPath === '/checkout' || matchRoutePattern('/checkout/confirmation/:ref', cleanPath)) {
       return <ServiceUnavailable title="Shopping is unavailable" message="Ordering and payment are not connected. No order has been placed." />;
@@ -343,6 +357,15 @@ function RouteView() {
     return (
       <PublicCommerceLayout>
         <ArticleDetailPage slug={articleMatch.slug} />
+      </PublicCommerceLayout>
+    );
+  }
+
+  const cmsPageMatch = matchRoutePattern('/pages/:slug', cleanPath);
+  if (cmsPageMatch) {
+    return (
+      <PublicCommerceLayout>
+        <CmsPageRoute slug={cmsPageMatch.slug} />
       </PublicCommerceLayout>
     );
   }
@@ -382,8 +405,8 @@ function RouteView() {
   if (cleanPath === '/account/recover-password') {
     return <AccessPage portal="customer" view={new URLSearchParams(search).get('view') === 'reset' ? 'reset' : 'forgot'} />;
   }
-  if (__NF_CONNECTED__ && !(__NF_INSPECTOR__ && simulation) && (cleanPath === '/account' || cleanPath === '/account/profile')) {
-    return <ConnectedCustomerAccount key={cleanPath} edit={cleanPath === '/account/profile'} />;
+  if (__NF_CONNECTED__ && isCustomerPath(cleanPath)) {
+    return <CustomerPortal path={cleanPath} />;
   }
   const customerProtectedRoutes: StaticRouteEntry[] = [
     { path: '/account', render: () => <CustomerOverviewPage /> },
@@ -422,6 +445,7 @@ function RouteView() {
       </DistributorPortalLayout>
     );
   }
+  if (__NF_CONNECTED__ && isDistributorPath(cleanPath)) return <DistributorCentre path={cleanPath} />;
   const distributorProtectedRoutes: StaticRouteEntry[] = [
     { path: '/distributor', render: () => <DistributorOverviewPage /> },
     { path: '/distributor/orders', render: () => <DistributorOrdersPage /> },
@@ -460,8 +484,6 @@ function RouteView() {
     return <AccessPage portal="admin" view={view === 'forgot' || view === 'reset' || view === 'invite' ? view : 'signin'} />;
   }
   if (cleanPath === '/admin/foundation') {
-    if (__NF_INSPECTOR__ && simulation) return <ServiceUnavailable title="Connected workspace excluded from simulation"
-      message="This workspace uses real staff records. Exit Developer Mode and sign in to use it." />;
     if (!__NF_CONNECTED__) return <AccessPage portal="admin" />;
     return (
       <div className="min-h-screen bg-[#F7F7F3] p-4 sm:p-8">
@@ -469,7 +491,7 @@ function RouteView() {
       </div>
     );
   }
-  if (__NF_CONNECTED__ && !(__NF_INSPECTOR__ && simulation) && cleanPath === '/admin') return <ConnectedAdminDashboard />;
+  if (__NF_CONNECTED__ && adminConsolePaths.includes(cleanPath)) return <AdminConsole path={cleanPath} />;
 
   const adminRouteMap: Record<string, () => React.ReactNode> = {
     '/admin': () => <AdminDashboardPage />,

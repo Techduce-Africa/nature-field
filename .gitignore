@@ -25,3 +25,6 @@ test-results/
 *.log
 .env*
 !.env.example
+
+# Local media storage
+.data/

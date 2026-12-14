@@ -23,3 +23,6 @@ export interface CustomerProfile {
   email: string;
   displayName: string;
 }
+
+export const distributorPasswordMin = 20;
+export const distributorPasswordMax = 128;

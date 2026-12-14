@@ -19,6 +19,9 @@ export async function checkFoundationSchema(db: Pick<Database, '$queryRaw'>) {
   await db.$queryRaw`
     SELECT 1
     FROM "User", "Account", "Session", "Verification", "StaffAccess", "CustomerAccess",
-         "SettingDraft", "AuditEvent", "OutboxEvent"
+         "SettingDraft", "AuditEvent", "OutboxEvent", "MediaAsset", "ContentPost", "ContentRevision",
+         "DistributorAccess", "Product", "ProductVariant", "StockMovement", "WholesaleSettings",
+         "WholesaleTier", "WholesaleOffer", "WholesaleCartItem", "WholesaleOrder", "WholesaleOrderLine",
+         "DistributorApplication", "ActivationToken"
     LIMIT 0`;
 }

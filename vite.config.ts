@@ -4,14 +4,36 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+// Reads the git-ignored local accounts created by `npm run dev:accounts` (Developer Mode only).
+function readDevAccounts() {
+  const file = path.resolve(__dirname, '.env.dev-accounts');
+  if (!fs.existsSync(file)) return null;
+  const env = Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/)
+    .map(line => line.match(/^(NF_DEV_[A-Z_]+)=(.*)$/)).filter(m => m !== null).map(m => [m[1], m[2]]));
+  const pick = (key: string) => env[`NF_DEV_${key}_EMAIL`] && env[`NF_DEV_${key}_PASSWORD`]
+    ? { email: env[`NF_DEV_${key}_EMAIL`], password: env[`NF_DEV_${key}_PASSWORD`] } : undefined;
+  const distributorScenarios = [
+    { key: 'DISTRIBUTOR_EMPTY', label: 'Newly activated - no order history', description: 'Active account with a wholesale tier. Start a first bulk order and test the empty-to-active journey.' },
+    { key: 'DISTRIBUTOR_NO_TIER', label: 'Active - no wholesale tier', description: 'Sign-in and account features work, but wholesale ordering must remain unavailable until staff assign a tier.' },
+    { key: 'DISTRIBUTOR_SUSPENDED', label: 'Suspended - access must be denied', description: 'Real credentials exist, but the server must deny distributor access. No dashboard or wholesale data should be accessible.' },
+    { key: 'DISTRIBUTOR_REFERRED', label: 'Referred salon - orders, support and payout', description: 'Referred by the original distributor, with real order history, a support conversation and sample ledger records. No real money is moved.' },
+  ].flatMap(({ key, ...details }) => {
+    const account = pick(key);
+    return account ? [{ ...account, ...details }] : [];
+  });
+  return { admin: pick('ADMIN'), customer: pick('CUSTOMER'), distributor: pick('DISTRIBUTOR'), distributorScenarios };
+}
+
 export default defineConfig(({ command, mode, isPreview }) => {
   const demo = command === 'serve' && (mode === 'development' || mode === 'test');
   const connected = !demo;
+  const inspector = command === 'serve' && !isPreview && mode === 'connected';
   return {
     define: {
       __NF_CONNECTED__: JSON.stringify(connected),
       __NF_DEMO__: JSON.stringify(demo),
-      __NF_INSPECTOR__: JSON.stringify(command === 'serve' && !isPreview && mode === 'connected'),
+      __NF_INSPECTOR__: JSON.stringify(inspector),
+      __NF_DEV_ACCOUNTS__: JSON.stringify(inspector ? readDevAccounts() : null),
     },
     plugins: [
       react(),

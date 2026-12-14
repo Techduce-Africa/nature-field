@@ -1,9 +1,11 @@
+import { devAccount } from './devAccounts';
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Button, inputClassName } from '../../components/ui';
 import { isValidEmail } from '../../utils/validation';
 import { useRouter } from '../../app/router';
 import { foundationApi, FoundationApiError } from '../../services/foundationApi';
+import { platformApi } from '../console/api';
 
 type CustomerView = 'signin' | 'register' | 'verify' | 'forgot' | 'reset';
 type Field = 'name' | 'email' | 'password' | 'confirm' | 'terms' | 'code';
@@ -38,8 +40,9 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
 }) {
   const { navigate } = useRouter();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const prefill = view === 'signin' ? devAccount('customer') : null;
+  const [email, setEmail] = useState(prefill?.email ?? '');
+  const [password, setPassword] = useState(prefill?.password ?? '');
   const [confirm, setConfirm] = useState('');
   const [terms, setTerms] = useState(false);
   const [marketing, setMarketing] = useState(false);
@@ -56,6 +59,9 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
   const maskedEmail = destinationEmail && isValidEmail(destinationEmail)
     ? `${destinationEmail.slice(0, 1)}***@${destinationEmail.split('@')[1]}`
     : null;
+  const destination = requested === '/cart' || requested === '/checkout' ? '/account/cart'
+    : requested && (requested === '/account' || requested.startsWith('/account/') ||
+      /^\/(?:shop(?:\/category\/[^/?#]+)?|search|product\/[^/?#]+)(?:[?#].*)?$/.test(requested)) ? requested : '/account';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,18 +70,29 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
     if (view === 'register' && !name.trim()) next.name = 'Enter your full name.';
     if ((view === 'signin' || view === 'register' || view === 'forgot') && !isValidEmail(email.trim())) next.email = 'Enter a valid email address.';
     if (view === 'signin' && !password) next.password = 'Enter your password.';
-    if ((view === 'register' || view === 'reset') && password.length < 8) next.password = 'Use at least 8 characters.';
+    if ((view === 'register' || view === 'reset') && password.length < (connected ? 20 : 8)) next.password = connected ? 'Use at least 20 characters.' : 'Use at least 8 characters.';
     if ((view === 'register' || view === 'reset') && (!confirm || confirm !== password)) next.confirm = 'Passwords must match.';
     if (view === 'register' && !terms) next.terms = 'Accept the Terms and Privacy Policy to continue.';
     if (view === 'verify' && digits.some(digit => !digit)) next.code = 'Enter all six digits.';
     setErrors(next);
     setFeedback('');
     if (Object.keys(next).length) return;
+    if (view === 'register' && connected) {
+      setBusy(true);
+      try {
+        await platformApi.registerCustomer({ name: name.trim(), email: email.trim(), password, consent: true });
+        await foundationApi.signInCustomer(email.trim(), password);
+        navigate(destination, true);
+      } catch (failure) {
+        setFeedback(failure instanceof FoundationApiError ? failure.message : 'The account service could not be reached. Try signing in if registration completed.');
+      } finally { setBusy(false); setPassword(''); setConfirm(''); }
+      return;
+    }
     if (view === 'signin' && connected) {
       setBusy(true);
       try {
         await foundationApi.signInCustomer(email.trim(), password);
-        navigate(requested === '/account/profile' ? requested : '/account', true);
+        navigate(destination, true);
       } catch (failure) {
         const status = failure instanceof FoundationApiError ? failure.status : 0;
         setFeedback([400, 401, 403].includes(status) ? 'Email or password could not be verified for a customer account.'
@@ -152,7 +169,7 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
         {(view === 'signin' || view === 'register' || view === 'reset') && <PasswordField id="customer-password"
           label={view === 'reset' ? 'New password' : 'Password'} value={password} onChange={setPassword} error={errors.password} isNew={view !== 'signin'} />}
         {(view === 'register' || view === 'reset') && <>
-          <p className="text-xs leading-5 text-[#5A6258]">Use at least 8 characters. The final password policy will depend on the account service.</p>
+          <p className="text-xs leading-5 text-[#5A6258]">{connected ? 'Use at least 20 characters.' : 'Use at least 8 characters. The final password policy will depend on the account service.'}</p>
           <PasswordField id="customer-confirm" label={view === 'reset' ? 'Confirm new password' : 'Confirm password'}
             value={confirm} onChange={setConfirm} error={errors.confirm} isNew />
         </>}

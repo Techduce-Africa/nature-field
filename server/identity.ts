@@ -10,7 +10,7 @@ export function createIdentity(db: Database, baseURL: string, secret: string) {
     baseURL, basePath: authPath, secret,
     trustedOrigins: [baseURL],
     database: prismaAdapter(db, { provider: 'postgresql' }),
-    emailAndPassword: { enabled: true, autoSignIn: false, minPasswordLength: 20, revokeSessionsOnPasswordReset: true },
+    emailAndPassword: { enabled: true, autoSignIn: true, minPasswordLength: 20, revokeSessionsOnPasswordReset: true },
     session: { cookieCache: { enabled: false } },
     rateLimit: { enabled: true, window: 60, max: 30 },
   });

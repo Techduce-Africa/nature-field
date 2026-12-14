@@ -1,7 +1,11 @@
 import { matchRoutePattern } from '../../app/router';
 import { SCREEN_REGISTRY } from '../../data/screenRegistry';
 import { resolveRunnableRoute } from '../../data/screenRoutes';
+import { isConnectedPreviewPath } from '../console/paths';
 import type { DemoPersonaPreset, ScreenDefinition, ScreenId } from '../../types';
+
+const liveEvidence: ['connected', string] = ['connected',
+  'Opens the connected screen against the local development database. Sign in with a local account; changes persist locally.'];
 
 export const experiences = {
   public: 'Public website',
@@ -28,11 +32,12 @@ export const status = {
 
 type Evidence = [keyof typeof status, string];
 const publicRouteIds = new Set<ScreenId>([
-  'SC-001', 'SC-002', 'SC-004', 'SC-005', 'SC-006', 'SC-007', 'SC-009', 'SC-010',
+  'SC-001', 'SC-002', 'SC-004', 'SC-005', 'SC-006', 'SC-007', 'SC-008', 'SC-009', 'SC-010',
   'SC-011', 'SC-012', 'SC-013', 'SC-014', 'SC-015', 'SC-016', 'SC-017', 'SC-018',
 ]);
 
 function evidence(screen: ScreenDefinition): Evidence {
+  if (isConnectedPreviewPath(resolveRunnableRoute(screen.proposedRoute))) return liveEvidence;
   switch (screen.id) {
     case 'SC-001': case 'SC-002':
       return ['partial', 'Public content renders; commercial claims, catalogue authority and official corporate copy remain open.'];
@@ -40,8 +45,6 @@ function evidence(screen: ScreenDefinition): Evidence {
       return ['partial', 'Public content is available. Publishing and related contact or application workflows are not connected.'];
     case 'SC-003':
       return ['blocked', 'Online enquiries require an authoritative support service. No message can be submitted.'];
-    case 'SC-008': case 'SC-029': case 'SC-048':
-      return ['blocked', 'Application submission, ownership, review and onboarding are not connected.'];
     case 'SC-011': case 'SC-012': case 'SC-013': case 'SC-014':
       return ['blocked', 'The policy draft renders, but approved legal and operational terms are pending.'];
     case 'SC-015': case 'SC-016': case 'SC-017': case 'SC-018':
@@ -54,8 +57,10 @@ function evidence(screen: ScreenDefinition): Evidence {
       return ['partial', 'The account and display name are persistent. Addresses, orders, support, and wider account controls remain unconnected.'];
     case 'SC-028':
       return ['blocked', 'Customer password recovery and reset delivery are not connected.'];
-    case 'SC-031': case 'SC-032': case 'SC-033': case 'SC-050': case 'SC-051':
-      return ['blocked', 'Wholesale eligibility, approved terms, catalogue, stock and order authority are required.'];
+    case 'SC-031': case 'SC-032': case 'SC-033':
+      return ['demo', 'Fixture preview only. The connected wholesale catalogue and bulk cart are at /distributor/wholesale and /distributor/cart.'];
+    case 'SC-050': case 'SC-051':
+      return ['demo', 'Fixture preview only. Connected wholesale rules are at /admin/wholesale and bulk orders at /admin/orders.'];
     case 'SC-038': case 'SC-039': case 'SC-053': case 'SC-054':
       return ['demo', 'No authoritative ledger or approved financial calculations are available here.'];
     case 'SC-040': case 'SC-055':
@@ -95,18 +100,37 @@ export const inspectionScreens: InspectionScreen[] = [
   {
     id: 'Partner access', name: 'Partner access', portal: 'distributor', role: 'Distributor applicant',
     route: '/distributor/auth', target: '/distributor/auth', behaviour: 'Sign-in, invitations and account recovery.',
-    visibility: 'Public', evidence: ['blocked', 'Distributor identity and invitation delivery are not connected.'],
+    visibility: 'Public', evidence: ['partial', 'Distributor sign-in and one-time activation work. Staff share activation links privately; automated recovery still needs email delivery.'],
   },
   {
     id: 'Staff access', name: 'Staff access', portal: 'admin', role: 'Staff',
     route: '/admin/auth', target: '/admin/auth', behaviour: 'Sign in with a provisioned staff account.',
-    visibility: 'Public', evidence: ['partial', 'Staff sessions are connected; invitation and recovery are not.'],
+    visibility: 'Public', evidence: ['partial', 'Staff sign-in is connected to local accounts. Invitation and recovery delivery need an email provider.'],
   },
   {
     id: 'Staff foundation', name: 'Connected foundation', portal: 'admin', role: 'Staff / Administrator',
     route: '/admin/foundation', target: '/admin/foundation', behaviour: 'Server-authorized sessions and account-owned configuration drafts.',
-    visibility: 'Protected', evidence: ['connected', 'The foundation enforces active staff access and admin draft permission. It is not the full admin console.'],
+    visibility: 'Protected', evidence: liveEvidence,
   },
+  ...([
+    ['Inventory', 'admin', 'Staff', '/admin/inventory', 'Stock on hand, reservations and audited adjustments.'],
+    ['Media library', 'admin', 'Staff', '/admin/media', 'Drag-and-drop uploads, previews, replacement and deletion.'],
+    ['Wholesale rules', 'admin', 'Administrator', '/admin/wholesale', 'Tiers, distributor eligibility, pack offers and minimum order value.'],
+    ['Content editor', 'admin', 'Staff', '/admin/content', 'Block-based posts and pages with drafts, preview, scheduling and SEO.'],
+    ['Activity log', 'admin', 'Staff', '/admin/activity', 'Audited operational history.'],
+    ['Wholesale catalogue', 'distributor', 'Distributor', '/distributor/wholesale', 'Tier-priced pack offers with live availability.'],
+    ['Bulk cart', 'distributor', 'Distributor', '/distributor/cart', 'Server-validated multi-product bulk cart and order submission.'],
+    ['Retail shop', 'customer', 'Customer', '/account/shop', 'Live product variants, prices and stock with persistent cart updates.'],
+    ['Retail checkout', 'customer', 'Customer', '/account/cart', 'Saved addresses, server-priced checkout and configured payment methods.'],
+    ['Customer notifications', 'customer', 'Customer', '/account/notifications', 'Persisted order, payment and support updates.'],
+    ['Customer support', 'customer', 'Customer', '/account/support', 'Request and reply through the staff support desk.'],
+    ['Retail orders', 'admin', 'Staff', '/admin/retail-orders', 'Record received payments, prepare, ship and deliver customer orders.'],
+    ['Store settings', 'admin', 'Administrator', '/admin/store-settings', 'Configure delivery fees and supported payment methods.'],
+    ['Support desk', 'admin', 'Staff', '/admin/support', 'Customer and distributor support conversations.'],
+    ['Finance and rewards', 'admin', 'Administrator', '/admin/finance', 'Business-configured rewards and audited payment/payout records.'],
+  ] as const).map(([name, portal, role, route, behaviour]): InspectionScreen => ({
+    id: name, name, portal, role, route, target: route, behaviour, visibility: 'Protected', evidence: liveEvidence,
+  })),
 ];
 
 export function findInspectionScreen(pathname: string, hash: string) {
