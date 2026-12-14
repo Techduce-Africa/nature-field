@@ -70,7 +70,7 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
     if (view === 'register' && !name.trim()) next.name = 'Enter your full name.';
     if ((view === 'signin' || view === 'register' || view === 'forgot') && !isValidEmail(email.trim())) next.email = 'Enter a valid email address.';
     if (view === 'signin' && !password) next.password = 'Enter your password.';
-    if ((view === 'register' || view === 'reset') && password.length < (connected ? 20 : 8)) next.password = connected ? 'Use at least 20 characters.' : 'Use at least 8 characters.';
+    if ((view === 'register' || view === 'reset') && password.length < 6) next.password = 'Use at least 6 characters.';
     if ((view === 'register' || view === 'reset') && (!confirm || confirm !== password)) next.confirm = 'Passwords must match.';
     if (view === 'register' && !terms) next.terms = 'Accept the Terms and Privacy Policy to continue.';
     if (view === 'verify' && digits.some(digit => !digit)) next.code = 'Enter all six digits.';
@@ -169,7 +169,7 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
         {(view === 'signin' || view === 'register' || view === 'reset') && <PasswordField id="customer-password"
           label={view === 'reset' ? 'New password' : 'Password'} value={password} onChange={setPassword} error={errors.password} isNew={view !== 'signin'} />}
         {(view === 'register' || view === 'reset') && <>
-          <p className="text-xs leading-5 text-[#5A6258]">{connected ? 'Use at least 20 characters.' : 'Use at least 8 characters. The final password policy will depend on the account service.'}</p>
+          <p className="text-xs leading-5 text-[#5A6258]">Use at least 6 characters.</p>
           <PasswordField id="customer-confirm" label={view === 'reset' ? 'Confirm new password' : 'Confirm password'}
             value={confirm} onChange={setConfirm} error={errors.confirm} isNew />
         </>}
@@ -211,6 +211,7 @@ export function CustomerAccessForm({ view, requested, expired, destinationEmail,
         {view === 'signin' ? <p>New to Nature Field? <a className={linkStyle} href={registrationLink}>Create an account</a></p>
           : <p>Already have an account? <a className={linkStyle} href={signInLink}>Return to sign in</a></p>}
         {view === 'register' && <p><a className={linkStyle} href={verifyLink}>Email verification</a></p>}
+        {(view === 'signin' || view === 'register') && <p>Are you a distributor? <a className={linkStyle} href="/distributor/auth">Sign in to your partner account</a></p>}
       </div>
     </>
   );
