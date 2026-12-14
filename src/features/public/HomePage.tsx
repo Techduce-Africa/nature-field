@@ -3,10 +3,12 @@ import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { useAppState } from '../../app/AppStateContext';
 import { useRouter } from '../../app/router';
 import { formatNgn, getDefaultVariant, getStartingPriceNgn, isProductAvailable } from '../../utils/commerce';
+import { platformApi, isStatus } from '../console/api';
 import './home.css';
 
 declare const __NF_DEMO__: boolean;
 declare const __NF_INSPECTOR__: boolean;
+declare const __NF_CONNECTED__: boolean;
 
 const CATEGORIES = [
   { name: 'Hair Shampoo', route: 'Hair Shampoo', image: '/assets/catalog/shampoo.jpg', description: 'A thoughtful start to washday.' },
@@ -42,9 +44,26 @@ const FAQS = [
 ];
 
 export function HomePage() {
-  const { navigate } = useRouter();
-  const { products, addToCart, simulation } = useAppState();
-  const orderingEnabled = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
+  const { navigate, pathname } = useRouter();
+  const { products, addToCart, pushToast, simulation } = useAppState();
+  const orderingEnabled = __NF_DEMO__ || (__NF_INSPECTOR__ && simulation) || __NF_CONNECTED__;
+
+  async function handleAddToCart(productId: string, variantId: string, slug: string) {
+    if (__NF_CONNECTED__) {
+      try {
+        const current = await platformApi.retailCart();
+        const existing = current.lines.find(l => l.variantId === variantId)?.quantity ?? 0;
+        await platformApi.setRetailCart(variantId, existing + 1);
+        pushToast('Added to your shopping bag', 'success');
+      } catch (failure) {
+        if (isStatus(failure, 401) || isStatus(failure, 403))
+          navigate(`/account/auth?view=sign-in&next=${encodeURIComponent('/product/' + slug)}`);
+        else pushToast('Could not add to bag. Please try again.', 'danger');
+      }
+    } else {
+      addToCart(productId, variantId, 1);
+    }
+  }
   const [openFaq, setOpenFaq] = useState(0);
   const [leadEmail, setLeadEmail] = useState('');
   const [leadSubmitted, setLeadSubmitted] = useState(false);
@@ -280,7 +299,7 @@ export function HomePage() {
                           </span>
                         )}
                         {variant && isProductAvailable(product) && orderingEnabled ? (
-                          <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>
+                          <button type="button" className="home-product-add" onClick={() => void handleAddToCart(product.id, variant.id, product.slug)} aria-label={`Add ${product.name} to cart`}>
                             Add <span aria-hidden="true">+</span>
                           </button>
                         ) : (
@@ -343,7 +362,7 @@ export function HomePage() {
                         <div className="home-product-bottom">
                           <span>From {formatNgn(getStartingPriceNgn(product))}</span>
                           {variant && isProductAvailable(product) && orderingEnabled ? (
-                            <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
+                            <button type="button" className="home-product-add" onClick={() => void handleAddToCart(product.id, variant.id, product.slug)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
                           ) : (
                             <button type="button" className="home-product-add" onClick={() => navigate(`/product/${product.slug}`)}>Details <ArrowRight size={15} aria-hidden="true" /></button>
                           )}
@@ -385,7 +404,7 @@ export function HomePage() {
                       <div className="home-product-bottom">
                         <span>From {formatNgn(getStartingPriceNgn(product))}</span>
                         {variant && isProductAvailable(product) && orderingEnabled ? (
-                          <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
+                          <button type="button" className="home-product-add" onClick={() => void handleAddToCart(product.id, variant.id, product.slug)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
                         ) : (
                           <button type="button" className="home-product-add" onClick={() => navigate(`/product/${product.slug}`)}>Details <ArrowRight size={15} aria-hidden="true" /></button>
                         )}
@@ -421,7 +440,7 @@ export function HomePage() {
                       </div>
                       {isProductAvailable(stylingGelProduct) && orderingEnabled ? (
                         <button type="button" className="home-button home-button-primary home-gel-add"
-                          onClick={() => addToCart(stylingGelProduct.id, variant.id, 1)}>
+                          onClick={() => void handleAddToCart(stylingGelProduct.id, variant.id, stylingGelProduct.slug)}>
                           Add to bag
                         </button>
                       ) : (
