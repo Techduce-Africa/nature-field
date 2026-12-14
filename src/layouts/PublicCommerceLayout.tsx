@@ -35,6 +35,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openPanel, setOpenPanel] = useState<null | 'shop' | 'needs' | 'distributors'>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cookieConsent, setCookieConsent] = useState<string | null>(() => {
     try { return localStorage.getItem('nf-cookie-consent'); } catch { return null; }
   });
@@ -111,6 +112,14 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
   const togglePanel = (panel: 'shop' | 'needs' | 'distributors') =>
     setOpenPanel(prev => prev === panel ? null : panel);
 
+  const hoverOpenPanel = (panel: 'shop' | 'needs' | 'distributors') => {
+    if (closeTimeoutRef.current) { clearTimeout(closeTimeoutRef.current); closeTimeoutRef.current = null; }
+    setOpenPanel(panel);
+  };
+  const scheduleClosePanel = () => {
+    closeTimeoutRef.current = setTimeout(() => setOpenPanel(null), 180);
+  };
+
   useEffect(() => { setOpenPanel(null); }, [pathname]);
 
   useEffect(() => {
@@ -139,7 +148,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
     <div className={`storefront-layout min-h-screen flex flex-col bg-[#FFFEFA] text-[#252B25] pb-[var(--storefront-nav-height)] ${pathname === '/' ? 'public-home-layout' : ''}`}>
       <StorageRecoveryNotice />
 
-      <header ref={headerRef} className="relative sticky top-0 z-30 border-b border-[#E4E5DC] bg-[#FFFEFA]/95 backdrop-blur-sm">
+      <header ref={headerRef} onMouseLeave={scheduleClosePanel} className="relative sticky top-0 z-30 border-b border-[#E4E5DC] bg-[#FFFEFA]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-[calc(var(--storefront-header-height)-1px)] max-w-7xl items-center justify-between gap-4 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:px-6">
           <div className="flex items-center gap-3 shrink-0 max-[359px]:gap-1">
             <button
@@ -170,7 +179,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </button>
 
             {/* Shop = link + chevron */}
-            <div className="flex items-center">
+            <div className="flex items-center" onMouseEnter={() => hoverOpenPanel('shop')}>
               <button type="button" onClick={() => navigate('/shop')}
                 className={`inline-flex h-11 items-center rounded-md pl-3 pr-1 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/shop') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
                 Shop
@@ -183,7 +192,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </div>
 
             {/* Haircare Needs = button only */}
-            <button type="button" onClick={() => togglePanel('needs')}
+            <button type="button" onClick={() => togglePanel('needs')} onMouseEnter={() => hoverOpenPanel('needs')}
               aria-expanded={openPanel === 'needs'} aria-controls="nav-panel-needs"
               className={`inline-flex h-11 items-center gap-1 rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${openPanel === 'needs' ? 'bg-[#F5F1E5] font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
               Haircare Needs
@@ -191,7 +200,7 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </button>
 
             {/* Distributors = link + chevron */}
-            <div className="flex items-center">
+            <div className="flex items-center" onMouseEnter={() => hoverOpenPanel('distributors')}>
               <button type="button" onClick={() => navigate('/distributors')}
                 className={`inline-flex h-11 items-center rounded-md pl-3 pr-1 text-sm font-medium transition-colors whitespace-nowrap ${pathname.startsWith('/distributor') ? 'font-semibold text-[#1D472D]' : 'text-[#252B25] hover:bg-[#F5F1E5]'}`}>
                 Distributors

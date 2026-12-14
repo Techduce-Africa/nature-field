@@ -144,16 +144,16 @@
 /* Featured products — light stone background, dark text */
 .nf-home .home-featured { padding-block: 110px; background: var(--home-stone); color: var(--home-ink); }
 .nf-home .home-section-heading-dark { color: var(--home-ink); }
-.nf-home .home-product-rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; row-gap: 0; }
-.nf-home .home-product { display: grid; grid-row: span 5; grid-template-rows: subgrid; min-width: 0; }
+.nf-home .home-product-rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; row-gap: 56px; }
+.nf-home .home-product { display: flex; flex-direction: column; min-width: 0; }
 .nf-home .home-product-image { display: block; overflow: hidden; width: 100%; aspect-ratio: 4 / 5; background: #f5f4ed; }
 .nf-home .home-product-image img { display: block; width: 100%; height: 100%; object-fit: contain; transition: transform .7s cubic-bezier(.16,1,.3,1); }
 .nf-home .home-product-image:hover img { transform: scale(1.05); }
 .nf-home .home-product-meta { margin-top: 20px; color: var(--home-muted); font: 10px/1.4 ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
-.nf-home .home-product-name { display: block; align-self: start; margin-top: 12px; color: var(--home-ink); text-align: left; font: 400 26px/1.08 Fraunces, "Cormorant Garamond", Georgia, serif; letter-spacing: -.015em; }
+.nf-home .home-product-name { display: block; margin-top: 12px; color: var(--home-ink); text-align: left; font: 400 26px/1.08 Fraunces, "Cormorant Garamond", Georgia, serif; letter-spacing: -.015em; }
 .nf-home .home-product-name:hover { text-decoration: underline; text-underline-offset: 4px; }
 .nf-home .home-product-description { margin-top: 12px; color: var(--home-muted); font-size: 13px; line-height: 1.6; }
-.nf-home .home-product-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 22px; border-top: 1px solid #cdd4c9; padding-top: 14px; font-size: 13px; color: var(--home-ink); }
+.nf-home .home-product-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; border-top: 1px solid #cdd4c9; padding-top: 18px; font-size: 13px; color: var(--home-ink); }
 .nf-home .home-product-variant { display: block; margin-top: 4px; color: var(--home-muted); font-size: 11px; }
 .nf-home .home-product-add { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; border: 1px solid #aab5a8; border-radius: 99px; padding: 8px 15px; transition: color .25s ease, background-color .25s ease, border-color .25s ease; }
 .nf-home .home-product-add:hover { color: var(--home-paper); background: var(--home-forest); border-color: var(--home-forest); }
@@ -264,6 +264,15 @@
     padding: clamp(48px, 6svh, 80px) clamp(32px, 5vw, 80px);
   }
   .nf-home .home-hero-image { grid-area: image; height: auto; min-height: 100%; }
+  .nf-home .home-hero-image::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: clamp(80px, 14%, 180px);
+    background: linear-gradient(to right, var(--home-paper) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
   .nf-home .home-hero-scroll { grid-area: scroll; align-self: center; justify-self: center; }
   .nf-home .home-hero-inner { display: block; }
   .nf-home .home-hero-introduction { max-width: 460px; flex-basis: auto; margin-top: clamp(16px, 2.4svh, 24px); }
