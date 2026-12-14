@@ -44,6 +44,19 @@ export class ErrorBoundary extends React.Component<
     };
   }
 
+  componentDidCatch(error: Error) {
+    // Stale-chunk error: browser cached old HTML after a new deploy; reload to get fresh chunks.
+    if (error.message.includes('dynamically imported module') || error.message.includes('Failed to fetch')) {
+      try {
+        const lastReload = Number(sessionStorage.getItem('nf-chunk-reload') ?? '0');
+        if (Date.now() - lastReload > 10_000) {
+          sessionStorage.setItem('nf-chunk-reload', String(Date.now()));
+          window.location.reload();
+        }
+      } catch { window.location.reload(); }
+    }
+  }
+
   render() {
     if (this.state.hasError) {
       return (
