@@ -58,6 +58,12 @@ export function HomePage() {
   const selectedProducts = publishedProducts.filter((product) => product.featured);
   const featuredProducts = (selectedProducts.length ? selectedProducts : publishedProducts).slice(0, 4);
 
+  const washDayShampoos = publishedProducts.filter(p => p.category === 'Hair Shampoo').slice(0, 2);
+  const washDayConditioners = publishedProducts.filter(p => p.category === 'Hair Conditioner').slice(0, 2);
+  const washDayProducts = [...washDayShampoos, ...washDayConditioners];
+  const scalpCareProducts = publishedProducts.filter(p => p.category === 'Hair Cream' || p.category === 'Organic').slice(0, 4);
+  const stylingGelProduct = publishedProducts.find(p => p.category === 'Styling Gel' || p.name.toLowerCase().includes('styling gel'));
+
   const categoryData = useMemo(() => {
     return CATEGORIES.map(cat => {
       const catProds = publishedProducts.filter(p => p.category === cat.name);
@@ -71,6 +77,12 @@ export function HomePage() {
   useEffect(() => {
     if (failedImages.includes(heroImage) && loadedImages.length) setHeroImage(loadedImages[0]);
   }, [failedImages, heroImage, loadedImages]);
+
+  useEffect(() => {
+    if (HERO_IMAGES.length <= 1) return;
+    const timer = setInterval(() => setHeroImage(i => (i + 1) % HERO_IMAGES.length), 4500);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>('.nf-home [data-home-reveal]'));
@@ -280,6 +292,142 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Wash Day — shampoo + conditioner */}
+      {washDayProducts.length > 0 && (
+        <section className="home-section home-washday" aria-labelledby="washday-heading">
+          <div className="home-wrap">
+            <div className="home-washday-grid">
+              <div className="home-washday-image home-reveal-image" data-home-reveal>
+                <img src="/assets/revamp/washday.jpg" alt="Wash day ritual" loading="lazy" />
+              </div>
+              <div>
+                <div data-home-reveal>
+                  <p className="home-eyebrow">Wash Day</p>
+                  <h2 id="washday-heading" className="home-heading">Cleanse, then <em>condition.</em></h2>
+                  <p className="home-washday-desc">Shampoo and conditioner from the Nature Field range, side by side.</p>
+                  <div className="home-actions">
+                    <button type="button" className="home-text-link" onClick={() => navigate('/shop/category/Hair%20Shampoo')}>
+                      Shop shampoo <ArrowRight size={16} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="home-text-link" onClick={() => navigate('/shop/category/Hair%20Conditioner')}>
+                      Shop conditioner <ArrowRight size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="home-sm-products">
+                  {washDayProducts.map(product => {
+                    const variant = product.variants.length ? getDefaultVariant(product) : undefined;
+                    return (
+                      <article key={product.id} className="home-sm-card">
+                        <button type="button" className="home-sm-card-image" onClick={() => navigate(`/product/${product.slug}`)} aria-label={`View ${product.name}`}>
+                          <img src={product.image} alt={product.name} loading="lazy"
+                            onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg'; }} />
+                        </button>
+                        <p className="home-product-meta">{product.category}</p>
+                        <button type="button" className="home-product-name" onClick={() => navigate(`/product/${product.slug}`)}>{product.name}</button>
+                        <div className="home-product-bottom">
+                          <span>From {formatNgn(getStartingPriceNgn(product))}</span>
+                          {variant && isProductAvailable(product) && orderingEnabled ? (
+                            <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
+                          ) : (
+                            <button type="button" className="home-product-add" onClick={() => navigate(`/product/${product.slug}`)}>Details <ArrowRight size={15} aria-hidden="true" /></button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Scalp Care and Hair Cream — between wash days */}
+      {scalpCareProducts.length > 0 && (
+        <section className="home-section home-scalp" aria-labelledby="scalp-heading">
+          <div className="home-wrap">
+            <div className="home-scalp-grid">
+              <div data-home-reveal>
+                <p className="home-eyebrow">Scalp Care and Hair Cream</p>
+                <h2 id="scalp-heading" className="home-heading">Between <em>wash days.</em></h2>
+                <p className="home-scalp-desc">Sulphur Plus, Scalp Spray, Miracle Oil and Herbal Hair Cream from the Nature Field range.</p>
+                <button type="button" className="home-text-link" style={{ marginTop: '24px' }} onClick={() => navigate('/shop/category/Hair%20Cream')}>
+                  Shop hair cream <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="home-sm-products home-scalp-products">
+                {scalpCareProducts.map(product => {
+                  const variant = product.variants.length ? getDefaultVariant(product) : undefined;
+                  return (
+                    <article key={product.id} className="home-sm-card">
+                      <button type="button" className="home-sm-card-image" onClick={() => navigate(`/product/${product.slug}`)} aria-label={`View ${product.name}`}>
+                        <img src={product.image} alt={product.name} loading="lazy"
+                          onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg'; }} />
+                      </button>
+                      <p className="home-product-meta">{product.category}</p>
+                      <button type="button" className="home-product-name" onClick={() => navigate(`/product/${product.slug}`)}>{product.name}</button>
+                      <div className="home-product-bottom">
+                        <span>From {formatNgn(getStartingPriceNgn(product))}</span>
+                        {variant && isProductAvailable(product) && orderingEnabled ? (
+                          <button type="button" className="home-product-add" onClick={() => addToCart(product.id, variant.id, 1)} aria-label={`Add ${product.name} to cart`}>Add <span aria-hidden="true">+</span></button>
+                        ) : (
+                          <button type="button" className="home-product-add" onClick={() => navigate(`/product/${product.slug}`)}>Details <ArrowRight size={15} aria-hidden="true" /></button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Styling Gel feature */}
+      {stylingGelProduct && stylingGelProduct.variants.length > 0 && (
+        <section className="home-section home-gel" aria-labelledby="gel-heading">
+          <div className="home-wrap">
+            <div className="home-gel-grid">
+              <div className="home-gel-image home-reveal-image" data-home-reveal>
+                <img src={stylingGelProduct.image} alt={stylingGelProduct.name} loading="lazy"
+                  onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/assets/revamp/nf-product-image-gap.svg'; }} />
+              </div>
+              <div data-home-reveal>
+                <p className="home-eyebrow">Styling</p>
+                <h2 id="gel-heading" className="home-heading">{stylingGelProduct.name}</h2>
+                <p className="home-gel-desc">{stylingGelProduct.shortSummary || 'Styling gel in a 200g jar.'}</p>
+                <div className="home-gel-variants">
+                  {stylingGelProduct.variants.map(variant => (
+                    <div key={variant.id} className="home-gel-variant">
+                      <div>
+                        <p className="home-gel-variant-label">{variant.sizeText || variant.label}</p>
+                        <p className="home-gel-variant-price">{formatNgn(variant.illustrativePriceNgn || getStartingPriceNgn(stylingGelProduct))}</p>
+                      </div>
+                      {isProductAvailable(stylingGelProduct) && orderingEnabled ? (
+                        <button type="button" className="home-button home-button-primary home-gel-add"
+                          onClick={() => addToCart(stylingGelProduct.id, variant.id, 1)}>
+                          Add to bag
+                        </button>
+                      ) : (
+                        <button type="button" className="home-button home-gel-add" style={{ border: '1px solid #aab5a8' }}
+                          onClick={() => navigate(`/product/${stylingGelProduct.slug}`)}>
+                          View details
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <button type="button" className="home-text-link" style={{ marginTop: '20px' }}
+                  onClick={() => navigate(`/product/${stylingGelProduct.slug}`)}>
+                  View product details <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Editorial story — care that understands */}
       <section className="home-section home-intro">
         <div className="home-wrap home-editorial-grid">
@@ -374,6 +522,35 @@ export function HomePage() {
                 {openFaq === index && <p>{faq.answer}</p>}
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Distributor programme */}
+      <section className="home-distributor" aria-labelledby="distributor-heading">
+        <div className="home-wrap">
+          <div className="home-distributor-grid">
+            <div className="home-distributor-image home-reveal-image" data-home-reveal>
+              <img src="/assets/revamp/salon.jpg" alt="Nature Field distributor programme" loading="lazy" />
+            </div>
+            <div data-home-reveal>
+              <p className="home-eyebrow">Partner Network</p>
+              <h2 id="distributor-heading" className="home-heading">Join the Nature Field <em>distributor programme.</em></h2>
+              <p className="home-distributor-desc">Salon owners, beauty stores and regional partners can apply, complete a private identity check and follow their review in one workspace.</p>
+              <ul className="home-distributor-features">
+                <li>Apply online</li>
+                <li>Private identity check</li>
+                <li>Follow your application</li>
+              </ul>
+              <div className="home-distributor-actions">
+                <button type="button" className="home-button home-button-light" onClick={() => navigate('/distributors')}>
+                  Become a distributor <ArrowRight size={16} aria-hidden="true" />
+                </button>
+                <button type="button" className="home-text-link home-text-link-light" onClick={() => navigate('/distributor/auth')}>
+                  Account <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
-import { Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
+import { ChevronDown, Home, Menu, Search, ShoppingBag, Store, User, X } from 'lucide-react';
 import { useAppState } from '../app/AppStateContext';
 import { useRouter } from '../app/router';
 import { BrandMark } from '../components/BrandMark';
@@ -143,24 +143,62 @@ export function PublicCommerceLayout({ children }: { children: React.ReactNode }
             </button>
           </div>
 
-          <nav aria-label="Main storefront navigation" className="hidden xl:flex items-center gap-7">
-            {PUBLIC_NAV_LINKS.map((link) => {
-              const active = pathname.startsWith(link.to);
-              return (
-                <button
-                  key={link.label}
-                  type="button"
-                  onClick={() => navigate(link.to)}
-                  className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8'
-                      : 'text-[#252B25] hover:text-[#285B3B]'
-                  }`}
-                >
-                  {link.label}
-                </button>
-              );
-            })}
+          <nav aria-label="Main storefront navigation" className="hidden xl:flex items-center gap-6">
+            <button type="button" onClick={() => navigate('/')}
+              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname === '/' ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              Home
+            </button>
+            <button type="button" onClick={() => navigate('/shop')}
+              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/shop') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              Shop
+            </button>
+            <div className="relative group">
+              <button type="button" aria-haspopup="true"
+                className="flex items-center gap-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#252B25] hover:text-[#285B3B]">
+                Haircare Needs <ChevronDown size={14} className="transition-transform duration-200 group-hover:rotate-180" aria-hidden="true" />
+              </button>
+              <div className="invisible group-hover:visible opacity-0 group-hover:opacity-100 absolute top-full left-1/2 -translate-x-1/2 mt-3 w-52 rounded-2xl bg-[#FFFEFA] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-[#E4E5DC] p-1.5 z-50 transition-all duration-200">
+                {[
+                  { label: 'Hair Shampoo', to: '/shop/category/Hair%20Shampoo' },
+                  { label: 'Hair Conditioner', to: '/shop/category/Hair%20Conditioner' },
+                  { label: 'Hair Cream', to: '/shop/category/Hair%20Cream' },
+                  { label: 'Organic', to: '/shop/category/Organic' },
+                  { label: 'Styling Gel', to: '/shop/category/Styling%20%26%20Care' },
+                  { label: 'All products', to: '/shop' },
+                ].map(item => (
+                  <button key={item.label} type="button" onClick={() => navigate(item.to)}
+                    className="w-full px-4 py-2.5 text-left text-sm text-[#252B25] rounded-xl hover:bg-[#F5F1E5] hover:text-[#285B3B] transition-colors">
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="relative group">
+              <button type="button" aria-haspopup="true"
+                className={`flex items-center gap-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/distributor') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+                Distributors <ChevronDown size={14} className="transition-transform duration-200 group-hover:rotate-180" aria-hidden="true" />
+              </button>
+              <div className="invisible group-hover:visible opacity-0 group-hover:opacity-100 absolute top-full left-1/2 -translate-x-1/2 mt-3 w-56 rounded-2xl bg-[#FFFEFA] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-[#E4E5DC] p-1.5 z-50 transition-all duration-200">
+                {[
+                  { label: 'Become a distributor', to: '/distributors' },
+                  { label: 'Check application status', to: '/distributor/application-status' },
+                  { label: 'Distributor centre', to: '/distributor' },
+                ].map(item => (
+                  <button key={item.label} type="button" onClick={() => navigate(item.to)}
+                    className="w-full px-4 py-2.5 text-left text-sm text-[#252B25] rounded-xl hover:bg-[#F5F1E5] hover:text-[#285B3B] transition-colors">
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button type="button" onClick={() => navigate('/about')}
+              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/about') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              About
+            </button>
+            <button type="button" onClick={() => navigate('/contact')}
+              className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${pathname.startsWith('/contact') ? 'text-[#285B3B] underline decoration-[#C34740] decoration-2 underline-offset-8' : 'text-[#252B25] hover:text-[#285B3B]'}`}>
+              Contact
+            </button>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 max-[359px]:gap-0.5">
