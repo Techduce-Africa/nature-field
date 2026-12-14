@@ -51,12 +51,12 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
   const [checking, setChecking] = useState(portal === 'admin' && view === 'signin' && connected);
   const [attempt, setAttempt] = useState(0);
   const authSlides = [
-    '/assets/aistudio/NF_Natural_Hair_Portrait_Concept_b4253117.jpg',
-    '/assets/aistudio/NF_Braided_Model_Portrait_Concept_e92aa44a.jpg',
-    '/assets/aistudio/NF_Group_Lifestyle_Concept_dda5c8ab.jpg',
-    '/assets/aistudio/NF_Hair_Wash_Routine_Concept_9681c10f.jpg',
-    '/assets/aistudio/NF_Women_Community_Portrait_Concept_1686edad.jpg',
-    '/assets/aistudio/NF_Brand_Hero_Campaign_Concept_a95cdccb.jpg',
+    '/assets/revamp/hero-afro.jpg',
+    '/assets/revamp/natural-curls-portrait.jpg',
+    '/assets/revamp/campaign-braids.jpg',
+    '/assets/revamp/campaign-locs.jpg',
+    '/assets/revamp/nf-source-1.jpg',
+    '/assets/revamp/hero-natural-hair.jpg',
   ];
   const [slideIndex, setSlideIndex] = useState(0);
   const [slideVisible, setSlideVisible] = useState(true);
