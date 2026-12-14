@@ -104,7 +104,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     attempts.count += 1;
     registrations.set(ip, attempts);
     const input = parse(z.strictObject({ name: z.string().trim().min(2).max(100), email: z.email().max(254).transform(v => v.toLowerCase()),
-      password: z.string().min(20).max(128), consent: z.literal(true) }), req.body, 'INVALID_REGISTRATION');
+      password: z.string().min(6).max(128), consent: z.literal(true) }), req.body, 'INVALID_REGISTRATION');
     const { password: credentials } = await auth.$context;
     const password = await credentials.hash(input.password);
     await db.$transaction(async tx => {
