@@ -168,7 +168,7 @@ export function ContactPage() {
   return (
     <main>
       <section aria-labelledby="contact-hero-heading" className="relative isolate overflow-hidden bg-[#1D472D] text-white">
-        <img src="/assets/revamp/salon.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-full object-cover object-[center_32%] sm:w-2/3" />
+        <img src="/assets/revamp/nf-source-team.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-full object-cover object-center sm:w-2/3" />
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#1D472D_0%,rgba(29,71,45,0.82)_100%)] sm:bg-[linear-gradient(90deg,#1D472D_38%,rgba(29,71,45,0.92)_58%,rgba(29,71,45,0.48)_100%)]" />
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-24">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D3E2BE]">Customer care</p>
