@@ -22,6 +22,7 @@ const HERO_IMAGES = [
   { src: '/assets/revamp/hero-afro.jpg', description: 'Black woman with natural afro hair smiling' },
   { src: '/assets/revamp/campaign-braids.jpg', description: 'Black woman with braids' },
   { src: '/assets/revamp/hero-natural-hair.jpg', description: 'Black woman with natural textured hair' },
+  { src: '/assets/revamp/nf-source-team.jpg', description: 'Three Black women with natural afro hair' },
 ];
 
 const FAQS = [
