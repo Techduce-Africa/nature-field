@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, ExternalLink, LogIn, ShieldOff, ShieldCheck, UserCheck } from 'lucide-react';
+import { isDeveloperPreview } from '../../../app/router';
 import { Button } from '../../../components/ui';
 import { errorText, platformApi, type AdminCustomer, type AdminDistributor, type ImpersonationResult } from '../api';
 import { Badge, Drawer, Empty, ErrorPanel, Loading, PageHeader, Table, Tabs, TextInput, td, th, useDebounced, useLoad, useNotice } from '../kit';
@@ -164,11 +165,12 @@ function CustomerDetail({ customer, onClose, reload }: { customer: AdminCustomer
 }
 
 function CustomersPanel() {
+  const sim = isDeveloperPreview(window.location.search);
   const [q, setQ] = useState('');
   const debouncedQ = useDebounced(q, 300);
   const { data, error, loading, reload } = useLoad(
-    () => platformApi.adminCustomers(debouncedQ || undefined),
-    [debouncedQ],
+    () => sim ? Promise.resolve({ customers: [] as AdminCustomer[] }) : platformApi.adminCustomers(debouncedQ || undefined),
+    [debouncedQ, sim],
   );
   const [selected, setSelected] = useState<AdminCustomer | null>(null);
 
@@ -179,7 +181,7 @@ function CustomersPanel() {
       {loading && <Loading rows={5} />}
       {!loading && !error && data && (
         data.customers.length === 0
-          ? <Empty icon={UserCheck} title="No customers found" text={q ? 'Try a different search.' : 'No customer accounts yet.'} />
+          ? <Empty icon={UserCheck} title="No customers yet" text={sim ? 'Customer accounts will appear here once people sign up.' : q ? 'Try a different search.' : 'No customer accounts yet.'} />
           : <Table label="Customers">
               <thead>
                 <tr>
@@ -293,11 +295,12 @@ function DistributorDetail({ distributor, onClose, reload }: { distributor: Admi
 }
 
 function DistributorsPanel() {
+  const sim = isDeveloperPreview(window.location.search);
   const [q, setQ] = useState('');
   const debouncedQ = useDebounced(q, 300);
   const { data, error, loading, reload } = useLoad(
-    () => platformApi.adminDistributors(debouncedQ || undefined),
-    [debouncedQ],
+    () => sim ? Promise.resolve({ distributors: [] as AdminDistributor[] }) : platformApi.adminDistributors(debouncedQ || undefined),
+    [debouncedQ, sim],
   );
   const [selected, setSelected] = useState<AdminDistributor | null>(null);
 
@@ -308,7 +311,7 @@ function DistributorsPanel() {
       {loading && <Loading rows={5} />}
       {!loading && !error && data && (
         data.distributors.length === 0
-          ? <Empty icon={UserCheck} title="No distributors found" text={q ? 'Try a different search.' : 'No distributor accounts yet.'} />
+          ? <Empty icon={UserCheck} title="No distributors yet" text={sim ? 'Approved distributor accounts will appear here.' : q ? 'Try a different search.' : 'No distributor accounts yet.'} />
           : <Table label="Distributors">
               <thead>
                 <tr>

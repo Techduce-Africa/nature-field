@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Mail, MailOpen, Archive, Inbox } from 'lucide-react';
+import { isDeveloperPreview } from '../../../app/router';
 import { Button } from '../../../components/ui';
 import { errorText, platformApi, type ContactEntry, type ContactStatus } from '../api';
 import { Badge, Drawer, Empty, ErrorPanel, Loading, PageHeader, Select, Table, td, th, useLoad, useNotice, type Tone } from '../kit';
@@ -12,10 +13,11 @@ function formatDate(iso: string) {
 }
 
 export function EnquiriesPage() {
+  const sim = isDeveloperPreview(window.location.search);
   const [filter, setFilter] = useState<ContactStatus | ''>('');
   const { data, error, loading, reload } = useLoad(
-    () => platformApi.enquiries(filter || undefined),
-    [filter],
+    () => sim ? Promise.resolve({ entries: [] as ContactEntry[] }) : platformApi.enquiries(filter || undefined),
+    [filter, sim],
   );
   const [selected, setSelected] = useState<ContactEntry | null>(null);
   const notice = useNotice();
@@ -58,7 +60,7 @@ export function EnquiriesPage() {
       {loading && <Loading rows={5} />}
       {!loading && !error && data && (
         data.entries.length === 0
-          ? <Empty icon={Inbox} title="No enquiries found" text={filter ? `No ${filter} enquiries.` : 'No contact submissions yet.'} />
+          ? <Empty icon={Inbox} title="No enquiries yet" text={sim ? 'Contact form submissions from visitors will appear here.' : filter ? `No ${filter} enquiries.` : 'No contact submissions yet.'} />
           : <Table label="Contact enquiries">
               <thead>
                 <tr>
