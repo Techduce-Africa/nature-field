@@ -565,7 +565,7 @@ export function HomePage() {
         <div className="home-wrap">
           <div className="home-distributor-grid">
             <div className="home-distributor-image home-reveal-image" data-home-reveal>
-              <img src="/assets/revamp/nf-source-2.jpg" alt="Professional Black female hair stylist with natural hair" loading="lazy" />
+              <img src="/assets/revamp/nf-source-team.jpg" alt="Three Black women with natural afro hair embracing, showcasing the Nature Field community" loading="lazy" />
             </div>
             <div data-home-reveal>
               <p className="home-eyebrow">Partner Network</p>

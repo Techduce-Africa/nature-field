@@ -118,8 +118,8 @@ export function AboutPage() {
 
       <section className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:items-center lg:py-24">
         <img
-          src="/assets/revamp/nf-source-2.jpg"
-          alt="African woman with natural hair and confident beauty"
+          src="/assets/revamp/nf-source-team.jpg"
+          alt="Three Black women with natural afro hair embracing, the Nature Field community"
           className="aspect-[4/3] w-full rounded-[16px] object-cover"
         />
         <div>
