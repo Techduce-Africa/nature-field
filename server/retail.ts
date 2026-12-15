@@ -7,6 +7,7 @@ import { Prisma } from './generated/prisma/client';
 import { ApiError, idParam, userIdParam, parse, recordAudit, wrap, type ApiContext } from './http';
 import type { Identity } from './identity';
 import { notify, notifyAdmins } from './notify';
+import { deliveryZoneFor, readSetting } from './platformSettings';
 import { MAX_STORED_INTEGER } from './wholesaleRules';
 
 type Client = Database | Prisma.TransactionClient;
@@ -48,10 +49,11 @@ function enabledMethods(s: { bankTransferEnabled: boolean; payOnDeliveryEnabled:
   return (Object.keys(paymentMethods) as PaymentMethod[]).filter(m => (m === 'bank_transfer' ? s.bankTransferEnabled : s.payOnDeliveryEnabled));
 }
 
-export async function retailQuote(client: Client, customerId: string) {
-  const [config, items] = await Promise.all([
+export async function retailQuote(client: Client, customerId: string, deliveryState: string | null = null) {
+  const [config, items, delivery] = await Promise.all([
     retailSettings(client),
     client.retailCartItem.findMany({ where: { customerId }, orderBy: { updatedAt: 'asc' }, include: { variant: { include: { product: true } } } }),
+    readSetting(client, 'delivery'),
   ]);
   const lines = await Promise.all(items.map(async item => {
     const v = item.variant;
@@ -72,16 +74,23 @@ export async function retailQuote(client: Client, customerId: string) {
   const issues: string[] = [];
   if (subtotalMinor > MAX_STORED_INTEGER || lines.some(l => l.lineTotalMinor > MAX_STORED_INTEGER)) issues.push('Order total is too large. Reduce the quantities.');
   if (!config.enabled) issues.push('Online ordering is currently closed.');
-  if (config.flatShippingMinor === null) issues.push('Delivery charges have not been configured yet, so checkout is unavailable.');
+  // Active delivery zones take precedence over the flat delivery charge once the delivery state is known.
+  const zones = delivery.value.zones.filter(z => z.active);
+  const zone = deliveryState && zones.length ? deliveryZoneFor(zones, deliveryState) : null;
+  if (deliveryState && zones.length && !zone) issues.push(`Delivery to ${deliveryState} is not available yet.`);
+  else if (zone && zone.feeMinor === null) issues.push(`Delivery charges for ${zone.name} have not been configured yet, so checkout is unavailable.`);
+  else if (!zone && config.flatShippingMinor === null) issues.push('Delivery charges have not been configured yet, so checkout is unavailable.');
   const methods = enabledMethods(config);
   if (!methods.length) issues.push('No payment method is available yet.');
   if (!lines.length) issues.push('Your cart is empty.');
   const free = config.freeShippingFromMinor !== null && subtotalMinor >= config.freeShippingFromMinor;
-  const shippingMinor = config.flatShippingMinor === null || !lines.length ? 0 : free ? 0 : config.flatShippingMinor;
+  const baseFee = zone ? zone.feeMinor : config.flatShippingMinor;
+  const shippingMinor = baseFee === null || !lines.length ? 0 : free ? 0 : baseFee;
   if (subtotalMinor + shippingMinor > MAX_STORED_INTEGER) issues.push('Order total including delivery is too large. Reduce the quantities.');
   return {
     currency: config.currency, settingsVersion: config.version, lines, totalItems, subtotalMinor, shippingMinor,
     totalMinor: subtotalMinor + shippingMinor, freeShippingFromMinor: config.freeShippingFromMinor,
+    delivery: { zone: zone ? { name: zone.name, etaText: zone.etaText } : null, zonesConfigured: zones.length > 0, state: deliveryState },
     paymentMethods: methods.map(id => ({ id, label: paymentMethods[id] })), issues,
     canCheckout: !issues.length && lines.every(l => !l.issues.length),
   };
@@ -208,7 +217,9 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
   // Cart
   router.get('/customer/cart', wrap(async (req, res) => {
     const c = await ctx.customer(req);
-    res.json(await retailQuote(db, c.id));
+    const addressId = typeof req.query.addressId === 'string' && /^[a-f0-9-]{36}$/.test(req.query.addressId) ? req.query.addressId : null;
+    const address = addressId ? await db.customerAddress.findFirst({ where: { id: addressId, customerId: c.id }, select: { state: true } }) : null;
+    res.json(await retailQuote(db, c.id, address?.state ?? null));
   }));
   router.put('/customer/cart/:variantId', wrap(async (req, res) => {
     const c = await ctx.customer(req);
@@ -239,7 +250,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     const order = await db.$transaction(async tx => {
       const address = await tx.customerAddress.findFirst({ where: { id: input.addressId, customerId: c.id } });
       if (!address) throw new ApiError(400, 'INVALID_ADDRESS', 'Choose a delivery address.');
-      const quote = await retailQuote(tx, c.id);
+      const quote = await retailQuote(tx, c.id, address.state);
       if (!quote.canCheckout) throw new ApiError(409, 'CART_INVALID', [...quote.issues, ...quote.lines.flatMap(l => l.issues.map(i => `${l.productName} (${l.variantName}): ${i}`))].join(' '));
       if (!quote.paymentMethods.some(m => m.id === input.paymentMethod)) throw new ApiError(409, 'PAYMENT_UNAVAILABLE', 'That payment method is not available.');
       for (const line of quote.lines) {
@@ -347,7 +358,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     res.json({ settings: await retailSettings(db) });
   }));
   router.put('/admin/retail/settings', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'settings.commerce');
     const input = parse(z.strictObject({
       enabled: z.boolean(), flatShippingMinor: optionalMoney, freeShippingFromMinor: optionalMoney,
       bankTransferEnabled: z.boolean(), bankTransferDetails: z.string().trim().max(1000), payOnDeliveryEnabled: z.boolean(),
@@ -382,7 +393,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     res.json({ order, movements, payments, next: retailTransitions[order.status as RetailStatus] });
   }));
   router.post('/admin/retail/orders/:id/transition', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'orders.manage');
     const input = parse(z.strictObject({ to: z.enum(['processing', 'shipped', 'delivered', 'cancelled']), note: z.string().trim().max(500), trackingNumber: z.string().trim().max(80).optional() }),
       req.body, 'INVALID_TRANSITION');
     if (input.to === 'cancelled' && !input.note) throw new ApiError(400, 'INVALID_TRANSITION', 'Give the customer a reason for cancelling the order.');
@@ -393,7 +404,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
   }));
   // Staff confirm a received bank transfer or cash on delivery. No online gateway is configured.
   router.post('/admin/retail/orders/:id/payment', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'payments.manage');
     const input = parse(z.strictObject({ status: z.enum(['paid', 'refunded']), providerRef: z.string().trim().max(120), note: z.string().trim().max(300) }),
       req.body, 'INVALID_PAYMENT');
     const id = idParam(req);
@@ -448,7 +459,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
       addresses: c.addresses, orders: c.orders, tickets } });
   }));
   router.patch('/admin/customers/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'customers.manage');
     const id = userIdParam(req);
     const { active } = parse(z.strictObject({ active: z.boolean() }), req.body, 'INVALID_CUSTOMER');
     await db.$transaction(async tx => {

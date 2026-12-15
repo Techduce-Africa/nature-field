@@ -232,6 +232,15 @@ function CartPage({ cart }: { cart: Cart }) {
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
   const q = cart.quote;
+  // Delivery depends on the chosen address's state, so the summary uses an address-specific quote.
+  const [addressQuote, setAddressQuote] = useState<RetailQuote>();
+  useEffect(() => {
+    let active = true;
+    if (!addressId || !q) { setAddressQuote(undefined); return; }
+    platformApi.retailCart(addressId).then(next => { if (active) setAddressQuote(next); }).catch(() => { if (active) setAddressQuote(undefined); });
+    return () => { active = false; };
+  }, [addressId, q]);
+  const s = addressQuote ?? q;
   useEffect(() => { const list = addresses.data?.addresses ?? []; if (!list.some(a => a.id === addressId)) setAddressId(list.find(a => a.isDefault)?.id ?? list[0]?.id ?? ''); }, [addresses.data, addressId]);
   useEffect(() => { if (q && !q.paymentMethods.some(m => m.id === method)) setMethod(q.paymentMethods[0]?.id ?? ''); }, [q, method]);
   async function placeOrder() {
@@ -285,14 +294,15 @@ function CartPage({ cart }: { cart: Cart }) {
             </Card>
           </div>
           <Card title="Order summary" className="h-fit lg:sticky lg:top-24">
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between"><dt>Subtotal ({q.totalItems} items)</dt><dd className="tabular-nums">{formatMoney(q.subtotalMinor, q.currency)}</dd></div>
-              <div className="flex justify-between"><dt>Delivery</dt><dd className="tabular-nums">{q.issues.some(i => i.startsWith('Delivery')) ? '—' : q.shippingMinor ? formatMoney(q.shippingMinor, q.currency) : 'Free'}</dd></div>
-              {q.freeShippingFromMinor !== null && q.subtotalMinor < q.freeShippingFromMinor && <p className="text-xs text-[#285B3B]">Free delivery from {formatMoney(q.freeShippingFromMinor, q.currency)}.</p>}
-              <div className="flex justify-between border-t border-[#E4E5DC] pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatMoney(q.totalMinor, q.currency)}</dd></div>
+            {s && <><dl className="space-y-2 text-sm">
+              <div className="flex justify-between"><dt>Subtotal ({s.totalItems} items)</dt><dd className="tabular-nums">{formatMoney(s.subtotalMinor, s.currency)}</dd></div>
+              <div className="flex justify-between"><dt>Delivery{s.delivery?.zone ? ` · ${s.delivery.zone.name}` : ''}</dt><dd className="tabular-nums">{s.issues.some(i => i.startsWith('Delivery')) ? '—' : s.shippingMinor ? formatMoney(s.shippingMinor, s.currency) : 'Free'}</dd></div>
+              {s.delivery?.zone?.etaText && <p className="text-xs text-[#5A6258]">Estimated delivery: {s.delivery.zone.etaText}</p>}
+              {s.freeShippingFromMinor !== null && s.subtotalMinor < s.freeShippingFromMinor && <p className="text-xs text-[#285B3B]">Free delivery from {formatMoney(s.freeShippingFromMinor, s.currency)}.</p>}
+              <div className="flex justify-between border-t border-[#E4E5DC] pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatMoney(s.totalMinor, s.currency)}</dd></div>
             </dl>
-            {[...q.issues.filter(i => i !== 'Your cart is empty.'), ...(blocked ? ['Resolve the item issues above.'] : [])].map(i => <p key={i} role="alert" className="mt-3 rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#6A4305]">{i}</p>)}
-            <Button className="mt-4 w-full" disabled={busy || !q.canCheckout || !addressId || !method} onClick={() => void placeOrder()}>{busy ? 'Placing order…' : 'Place order'}</Button>
+            {[...s.issues.filter(i => i !== 'Your cart is empty.'), ...(blocked ? ['Resolve the item issues above.'] : [])].map(i => <p key={i} role="alert" className="mt-3 rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#6A4305]">{i}</p>)}
+            <Button className="mt-4 w-full" disabled={busy || !s.canCheckout || !addressId || !method} onClick={() => void placeOrder()}>{busy ? 'Placing order…' : 'Place order'}</Button></>}
             <p className="mt-2 text-center text-xs text-[#6F786D]">Stock is reserved for you when the order is placed.</p>
           </Card>
         </div>

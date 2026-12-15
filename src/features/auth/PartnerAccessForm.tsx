@@ -37,7 +37,7 @@ export function PartnerAccessForm({ portal, view, expired, connected = false, re
   const [busy, setBusy] = useState(false);
   const [denied, setDenied] = useState(false);
   const signIn = portal === 'admin' ? '/admin/auth' : '/distributor/auth';
-  const activating = connected && portal === 'distributor' && view === 'invite';
+  const activating = connected && view === 'invite';
   const [token, setToken] = useState(activating ? hash.slice(1) : '');
   const validLink = /^[A-Za-z0-9_-]{43}$/.test(token);
 
@@ -75,7 +75,8 @@ export function PartnerAccessForm({ portal, view, expired, connected = false, re
   async function activate() {
     setBusy(true);
     try {
-      await applicationsApi.activate(token, password);
+      if (portal === 'admin') await request('/staff/activate', 'POST', { token, password });
+      else await applicationsApi.activate(token, password);
       navigate(`${signIn}?activated=1`, true);
     } catch (failure) {
       setFeedback(failure instanceof FoundationApiError && failure.status < 500
@@ -109,7 +110,9 @@ export function PartnerAccessForm({ portal, view, expired, connected = false, re
   }
 
   return <>
-    {justActivated && <p role="status" className="mt-5 rounded-xl bg-[#E8F1E4] p-3 text-sm text-[#1D5A31]">Your distributor account is activated. Sign in with your application email and new password.</p>}
+    {justActivated && <p role="status" className="mt-5 rounded-xl bg-[#E8F1E4] p-3 text-sm text-[#1D5A31]">{portal === 'admin'
+      ? 'Your staff account is activated. Sign in with your work email and new password.'
+      : 'Your distributor account is activated. Sign in with your application email and new password.'}</p>}
     {expired && view === 'signin' && <p role="status" className="mt-5 rounded-xl bg-[#FEF6E7] p-3 text-sm text-[#704607]">
       {connected ? 'Your session has expired or ended. Sign in again to continue.' : 'Your session has expired or ended. Sign-in is not connected.'}</p>}
     {activating && !validLink && <p role="alert" className="mt-5 text-sm text-[#A32A24]">Open the complete private activation link from Nature Field. Contact our team if you need a new link.</p>}

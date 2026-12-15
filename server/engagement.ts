@@ -129,7 +129,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     res.json({ ticket });
   }));
   router.post('/admin/support/:id/messages', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'support.manage');
     const { body, close } = parse(z.strictObject({ body: z.string().trim().min(1).max(3000), close: z.boolean() }), req.body, 'INVALID_MESSAGE');
     const id = idParam(req);
     await db.$transaction(async tx => {
@@ -144,7 +144,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     res.json({ ok: true });
   }));
   router.post('/admin/support/:id/status', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'support.manage');
     const { status } = parse(z.strictObject({ status: z.enum(['open', 'closed']) }), req.body, 'INVALID_STATUS');
     const id = idParam(req);
     await db.$transaction(async tx => {
@@ -224,7 +224,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
 
   // ---------- Staff finance: rewards ledger, payments and rates ----------
   router.get('/admin/finance', wrap(async (req, res) => {
-    await ctx.staff(req);
+    await ctx.staff(req, 'finance.view');
     const [config, entries, payments, retail, wholesale] = await Promise.all([
       db.wholesaleSettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }),
       db.distributorLedgerEntry.findMany({ orderBy: { createdAt: 'desc' }, take: 300, include: { distributor: { select: { businessName: true } } } }),
@@ -242,7 +242,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     });
   }));
   router.put('/admin/finance/rates', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'finance.manage');
     const input = parse(z.strictObject({ cashbackBasisPoints: basisPoints, referralBasisPoints: basisPoints }), req.body, 'INVALID_RATES');
     await db.$transaction(async tx => {
       const current = await tx.wholesaleSettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
@@ -252,7 +252,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     res.json({ ok: true });
   }));
   router.post('/admin/finance/ledger', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'finance.manage');
     const input = parse(z.strictObject({ distributorId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), type: z.enum(['adjustment', 'payout']),
       amountMinor: z.number().int().min(-MAX_STORED_INTEGER).max(MAX_STORED_INTEGER).refine(v => v !== 0, 'Enter a non-zero amount.'),
       description: z.string().trim().min(3).max(300) }), req.body, 'INVALID_ENTRY');
@@ -274,7 +274,7 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     res.status(201).json({ entry });
   }));
   router.post('/admin/finance/ledger/:id/status', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'finance.manage');
     const { status } = parse(z.strictObject({ status: z.enum(['available', 'paid', 'reversed']) }), req.body, 'INVALID_STATUS');
     const id = idParam(req);
     const allowed: Record<string, string[]> = { pending: ['available', 'paid', 'reversed'], available: ['paid', 'reversed'], paid: [], reversed: [] };

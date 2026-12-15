@@ -81,6 +81,7 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
   const customerSignIn = portal === 'customer' && view === 'signin' && connected;
   const distributorSignIn = portal === 'distributor' && view === 'signin' && connected;
   const distributorActivation = portal === 'distributor' && view === 'invite' && connected;
+  const staffActivation = portal === 'admin' && view === 'invite' && connected;
 
   useEffect(() => {
     if (!available) return;
@@ -193,8 +194,11 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
               {available ? 'Sign in with your provisioned staff account to access the connected staff workspace.'
                 : distributorSignIn ? 'Sign in with the distributor account provided by Nature Field to order wholesale and track your orders.'
                 : distributorActivation ? 'Set a password for the distributor account approved by Nature Field.'
+                : staffActivation ? 'Set a password to activate the staff account Nature Field created for you.'
                 : customerSignIn ? 'Sign in with your existing customer account. You can also create an account to start shopping.' : unavailable}
             </p>
+            {portal === 'admin' && view === 'signin' && params.get('activated') === '1' &&
+              <p role="status" className="mt-4 rounded-xl bg-[#E8F1E4] p-3 text-sm text-[#1D5A31]">Your staff account is activated. Sign in with your work email and new password.</p>}
             {requested && portal === 'customer' && !connected &&
               <p className="mt-3 text-xs text-[#5A6258]">{customerSignIn
                 ? 'The requested page is not connected yet. Signing in opens your account instead.'
@@ -206,7 +210,7 @@ export function AccessPage({ portal, view = 'signin' }: { portal: Portal; view?:
               requested={requested} expired={expired} destinationEmail={params.get('email')} connected={__NF_CONNECTED__} />}
             {portal !== 'customer' && view !== 'console' && (portal === 'distributor' || view !== 'signin') &&
               (view === 'signin' || view === 'invite' || view === 'forgot' || view === 'reset') &&
-              <PartnerAccessForm key={`${portal}-${view}`} portal={portal} view={view} expired={expired} connected={distributorSignIn || distributorActivation} requested={requested} />}
+              <PartnerAccessForm key={`${portal}-${view}`} portal={portal} view={view} expired={expired} connected={distributorSignIn || distributorActivation || staffActivation} requested={requested} />}
             {staffSignIn && (
               checking ? <p role="status" className="mt-6 text-sm text-[#5A6258]">Checking your session…</p> :
               <form className="mt-7 space-y-5" noValidate onSubmit={submit}>

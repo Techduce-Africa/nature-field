@@ -8,6 +8,7 @@ import { BrandMark } from '../../components/BrandMark';
 import { Button } from '../../components/ui';
 import { consoleApi, errorText, type Me, type Workspace } from './api';
 import { ErrorPanel, Loading, NoticeProvider, useLoad, useNotice } from './kit';
+import { isStaffRole, roleLabels, type Permission } from '../../services/staffPermissions';
 
 const OverviewPage = lazy(() => import('./admin/Overview').then(m => ({ default: m.OverviewPage })));
 const ReportsPage = lazy(() => import('./admin/Overview').then(m => ({ default: m.ReportsPage })));
@@ -22,17 +23,24 @@ const ContentPage = lazy(() => import('./admin/Content').then(m => ({ default: m
 const MediaPage = lazy(() => import('./admin/Media').then(m => ({ default: m.MediaPage })));
 const RetailOrdersPage = lazy(() => import('./admin/Retail').then(m => ({ default: m.RetailOrdersPage })));
 const StoreSettingsPage = lazy(() => import('./admin/Retail').then(m => ({ default: m.StoreSettingsPage })));
+const SettingsPage = lazy(() => import('./admin/Settings').then(m => ({ default: m.SettingsPage })));
 const CustomersPage = lazy(() => import('./admin/Engagement').then(m => ({ default: m.CustomersPage })));
 const SupportDeskPage = lazy(() => import('./admin/Engagement').then(m => ({ default: m.SupportDeskPage })));
 const FinancePage = lazy(() => import('./admin/Finance').then(m => ({ default: m.FinancePage })));
 
-interface ConsoleState { me: Me; role: string; canManage: boolean }
+type Need = Permission | readonly Permission[];
+interface ConsoleState { me: Me; role: string; permissions: readonly Permission[]; can(need: Need): boolean; canManage: boolean }
 const ConsoleContext = createContext<ConsoleState | null>(null);
+// The permission governing changes on the current page; the server enforces the same permission.
+const ScopeContext = createContext<Need | null>(null);
 export function useConsole() {
   const value = useContext(ConsoleContext);
+  const scope = useContext(ScopeContext);
   if (!value) throw new Error('useConsole must be used inside the admin console');
-  return value;
+  return { ...value, canManage: scope ? value.can(scope) : value.canManage };
 }
+const settingsNeeds: Need = ['settings.business', 'settings.commerce', 'settings.security', 'staff.manage', 'kyc.configure'];
+const applicationNeeds: Need = ['distributors.manage', 'kyc.review'];
 
 const nav = [
   { group: 'Workspace', items: [
@@ -46,10 +54,9 @@ const nav = [
     { path: '/admin/products', label: 'Products', icon: Package },
     { path: '/admin/inventory', label: 'Inventory', icon: Boxes },
     { path: '/admin/distributors', label: 'Distributors', icon: Users },
-    { path: '/admin/applications', label: 'Distributor applications', icon: ClipboardList, manage: true },
+    { path: '/admin/applications', label: 'Distributor applications', icon: ClipboardList, need: applicationNeeds },
     { path: '/admin/wholesale', label: 'Wholesale rules', icon: Store },
-    { path: '/admin/store-settings', label: 'Store settings', icon: Settings2 },
-    { path: '/admin/finance', label: 'Finance & rewards', icon: BarChart3 },
+    { path: '/admin/finance', label: 'Finance & rewards', icon: BarChart3, need: 'finance.view' as Need },
     { path: '/admin/support', label: 'Support desk', icon: ClipboardList },
   ] },
   { group: 'Content', items: [
@@ -57,20 +64,42 @@ const nav = [
     { path: '/admin/media', label: 'Media library', icon: ImageIcon },
   ] },
   { group: 'Governance', items: [
-    { path: '/admin/activity', label: 'Activity log', icon: Activity, manage: true },
-    { path: '/admin/foundation', label: 'Configuration', icon: Settings2 },
+    { path: '/admin/activity', label: 'Activity log',     icon: Activity, need: 'activity.view' as Need },
+        { path: '/admin/settings', label: 'Settings', icon: Settings2, need: settingsNeeds },
   ] },
 ];
 
 export { adminConsolePaths } from './paths';
 
+const pageScope: Record<string, Need> = {
+  '/admin/orders': 'orders.manage', '/admin/retail-orders': 'orders.manage', '/admin/store-settings': 'settings.commerce',
+  '/admin/settings': settingsNeeds, '/admin/customers': 'customers.manage', '/admin/finance': 'finance.manage',
+  '/admin/cashback-ledger': 'finance.manage', '/admin/cashback-approvals': 'finance.manage', '/admin/support': 'support.manage',
+  '/admin/products': 'catalogue.manage', '/admin/inventory': 'inventory.manage', '/admin/distributors': 'distributors.manage',
+  '/admin/applications': applicationNeeds, '/admin/wholesale': 'wholesale.configure', '/admin/content': 'content.manage',
+  '/admin/cms': 'content.manage', '/admin/media': 'media.manage', '/admin/activity': 'activity.view',
+};
+const pageNeedsToView: Record<string, Need> = {
+  '/admin/finance': 'finance.view', '/admin/cashback-ledger': 'finance.view', '/admin/cashback-approvals': 'finance.view',
+  '/admin/activity': 'activity.view', '/admin/settings': settingsNeeds, '/admin/store-settings': settingsNeeds,
+  '/admin/applications': applicationNeeds,
+};
+
 function Page({ path }: { path: string }) {
+  const { can } = useConsole();
+  const view = pageNeedsToView[path];
+  if (view && !can(view)) return <ErrorPanel message="Your staff role does not include access to this area. Ask a Super Administrator if you need it." />;
+  return <ScopeContext.Provider value={pageScope[path] ?? null}><PageBody path={path} /></ScopeContext.Provider>;
+}
+
+function PageBody({ path }: { path: string }) {
   switch (path) {
     case '/admin': return <OverviewPage />;
     case '/admin/reports': return <ReportsPage />;
     case '/admin/orders': return <OrdersPage />;
     case '/admin/retail-orders': return <RetailOrdersPage />;
     case '/admin/store-settings': return <StoreSettingsPage />;
+    case '/admin/settings': return <SettingsPage />;
     case '/admin/customers': return <CustomersPage />;
     case '/admin/finance': case '/admin/cashback-ledger': case '/admin/cashback-approvals': return <FinancePage />;
     case '/admin/support': return <SupportDeskPage />;
@@ -141,12 +170,12 @@ function Shell({ state, path }: { state: ConsoleState; path: string }) {
           <div key={group.group}>
             <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8FA98B]">{group.group}</p>
             <ul className="space-y-0.5">
-              {group.items.filter(item => !('manage' in item) || state.canManage).map(item => {
+              {group.items.filter(item => !('need' in item) || state.can(item.need as Need)).map(item => {
                 const active = current === item.path;
                 return (
                   <li key={item.path}>
                     <a href={item.path} aria-current={active ? 'page' : undefined}
-                      onClick={e => { if (item.path !== '/admin/foundation') { e.preventDefault(); navigate(item.path); } }}
+                      onClick={e => { e.preventDefault(); navigate(item.path); }}
                       className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors ${active ? 'bg-white text-[#163823] font-semibold' : 'text-[#DCE6D8] hover:bg-white/10'}`}>
                       <item.icon aria-hidden className="size-4" />{item.label}
                     </a>
@@ -162,7 +191,7 @@ function Shell({ state, path }: { state: ConsoleState; path: string }) {
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#DDE5C8] text-sm font-semibold uppercase text-[#163823]">{(state.me.name || state.me.email).slice(0, 1)}</span>
           <div className="min-w-0 flex-1 text-xs">
             <p className="truncate font-semibold">{state.me.name || state.me.email}</p>
-            <p className="flex items-center gap-1 capitalize text-[#B9C9B5]"><ShieldCheck aria-hidden className="size-3" />{state.role}{!state.canManage && ' · read only'}</p>
+            <p className="flex items-center gap-1 capitalize text-[#B9C9B5]"><ShieldCheck aria-hidden className="size-3" />{roleLabel(state.role)}{!state.permissions.length && ' · read only'}</p>
           </div>
           <button type="button" onClick={() => void signOut()} aria-label="Sign out" className="rounded-lg p-2 text-[#DCE6D8] hover:bg-white/10"><LogOut aria-hidden className="size-4" /></button>
         </div>
@@ -180,7 +209,7 @@ function Shell({ state, path }: { state: ConsoleState; path: string }) {
           <BrandMark size="sm" />
           <span className="ml-auto inline-flex items-center gap-1 text-xs text-[#5A6258]"><Truck aria-hidden className="size-3.5" />Admin</span>
         </div>
-        {!state.canManage && <p className="border-b border-[#EED29A] bg-[#FFF8E8] px-4 py-2 text-center text-xs text-[#6A4305] sm:px-8">You have read-only access. Changes are disabled for viewer accounts.</p>}
+        {!state.permissions.length && <p className="border-b border-[#EED29A] bg-[#FFF8E8] px-4 py-2 text-center text-xs text-[#6A4305] sm:px-8">You have read-only access. Changes are disabled for viewer accounts.</p>}
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
           <Suspense fallback={<Loading />}><Page path={path} /></Suspense>
         </main>
@@ -194,7 +223,10 @@ export function AdminConsole({ path }: { path: string }) {
   const { data: me, error, loading, reload } = useLoad(() => consoleApi.me(), []);
   const state = useMemo<ConsoleState | null>(() => {
     const admin = me?.workspaces.find(w => w.id === 'admin');
-    return me && admin ? { me, role: admin.role, canManage: admin.role === 'admin' } : null;
+    if (!me || !admin) return null;
+    const permissions = admin.permissions ?? [];
+    const can = (need: Need) => (typeof need === 'string' ? [need] : need).some(p => permissions.includes(p));
+    return { me, role: admin.role, permissions, can, canManage: admin.role === 'admin' };
   }, [me]);
   useEffect(() => {
     if (me && !state) navigate(me.workspaces[0]?.path ?? '/admin/auth', true);
@@ -210,10 +242,12 @@ export function AdminConsole({ path }: { path: string }) {
 
 export function ReadOnlyHint() {
   const { canManage } = useConsole();
-  return canManage ? null : <p className="text-xs text-[#6A4305]">Viewer accounts cannot make changes.</p>;
+  return canManage ? null : <p className="text-xs text-[#6A4305]">Your staff role cannot make changes here.</p>;
 }
+
+export function roleLabel(role: string) { return isStaffRole(role) ? roleLabels[role] : role; }
 
 export function ManageButton(props: React.ComponentProps<typeof Button>) {
   const { canManage } = useConsole();
-  return <Button {...props} disabled={!canManage || props.disabled} title={canManage ? props.title : 'Viewer accounts cannot make changes'} />;
+  return <Button {...props} disabled={!canManage || props.disabled} title={canManage ? props.title : 'Your staff role cannot make changes here'} />;
 }

@@ -7,12 +7,16 @@ import { contentRoutes } from './content';
 import { engagementRoutes } from './engagement';
 import { networkRoutes } from './network';
 import { retailRoutes } from './retail';
+import { settingsRoutes } from './settings';
+import { staffRoutes } from './staff';
+import { kycRoutes } from './kyc';
 import { checkFoundationSchema, postgresVersion, type Database } from './db';
 import { listDrafts, saveDraft } from './drafts';
 import { ApiError, recordAudit, wrap, type ApiContext } from './http';
 import { authPath, createIdentity } from './identity';
 import { mediaStorageFromEnv, type MediaStorage } from './mediaStorage';
 import { customerDisplayNameLimit, draftLabelLimit, foundationPath, type StaffDashboard } from '../src/services/foundationContracts';
+import { permissionsFor, type Permission } from '../src/services/staffPermissions';
 
 export function createFoundationApp(db: Database, origin: string, secret: string,
   log: (entry: object) => void = entry => console.info(JSON.stringify(entry)),
@@ -37,7 +41,7 @@ export function createFoundationApp(db: Database, origin: string, secret: string
   const authHandler = toNodeHandler(auth);
   app.post([`${authPath}/sign-in/email`, `${authPath}/sign-out`], wrap((req, res) => authHandler(req, res)));
   router.use(['/admin/content', '/admin/products', '/admin/wholesale/tiers'], express.json({ limit: '1mb' }));
-  router.use(['/support', '/admin/support', '/distributor-applications', '/admin/retail/settings'], express.json({ limit: '32kb' }));
+  router.use(['/support', '/admin/support', '/distributor-applications', '/admin/retail/settings', '/admin/settings/business-profile', '/admin/settings/sections'], express.json({ limit: '32kb' }));
   router.use(express.json({ limit: '4kb' }));
 
   async function sessionUser(req: Request) {
@@ -46,13 +50,19 @@ export function createFoundationApp(db: Database, origin: string, secret: string
     return session.user;
   }
 
-  async function staff(req: Request, manage = false) {
+  async function staff(req: Request, need: boolean | Permission | readonly Permission[] = false) {
     const user = await sessionUser(req);
     const access = await db.staffAccess.findUnique({ where: { userId: user.id } });
-    if (!access || access.status !== 'active' || (manage && access.role !== 'admin')) {
-      throw new ApiError(403, 'ACCESS_DENIED', manage ? 'Administrator permission is required for this change.' : 'Active staff permission required.');
+    if (!access || access.status !== 'active') throw new ApiError(403, 'ACCESS_DENIED', 'Active staff permission required.');
+    const granted = permissionsFor(access.role);
+    const required = need === true || need === false ? [] : typeof need === 'string' ? [need] : need;
+    // A list means any one of the permissions is sufficient.
+    if ((need === true && access.role !== 'admin') || (required.length && !required.some(p => granted.includes(p)))) {
+      throw new ApiError(403, 'ACCESS_DENIED', need === true
+        ? 'Super Administrator permission is required for this change.'
+        : 'Your staff role does not include permission for this action.');
     }
-    return { id: user.id, email: user.email, name: user.name, role: access.role, canManageDrafts: access.role === 'admin' };
+    return { id: user.id, email: user.email, name: user.name, role: access.role, permissions: granted, canManageDrafts: access.role === 'admin' };
   }
 
   async function distributor(req: Request) {
@@ -134,7 +144,7 @@ export function createFoundationApp(db: Database, origin: string, secret: string
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 50 }) });
   }));
   router.get('/admin/activity', wrap(async (req, res) => {
-    await staff(req, true);
+    await staff(req, 'activity.view');
     const action = typeof req.query.action === 'string' ? req.query.action.slice(0, 40) : '';
     res.json({ events: (await db.auditEvent.findMany({ where: action ? { action: { startsWith: action } } : {},
       select: { id: true, action: true, resourceId: true, correlationId: true, occurredAt: true, actor: { select: { user: { select: { email: true } } } } },
@@ -148,7 +158,7 @@ export function createFoundationApp(db: Database, origin: string, secret: string
       db.customerAccess.findUnique({ where: { userId } }),
     ]);
     return [
-      ...(staffAccess?.status === 'active' ? [{ id: 'admin', label: 'Administration', role: staffAccess.role, path: '/admin' }] : []),
+      ...(staffAccess?.status === 'active' ? [{ id: 'admin', label: 'Administration', role: staffAccess.role, path: '/admin', permissions: permissionsFor(staffAccess.role) }] : []),
       ...(distributorAccess?.status === 'active' ? [{ id: 'distributor', label: 'Distributor centre', role: 'distributor', path: '/distributor' }] : []),
       ...(customerAccess?.active ? [{ id: 'customer', label: 'Customer account', role: 'customer', path: '/account' }] : []),
     ];
@@ -171,6 +181,9 @@ export function createFoundationApp(db: Database, origin: string, secret: string
   contentRoutes(router, db, ctx, storage);
   commerceRoutes(router, db, ctx, auth);
   retailRoutes(router, db, ctx, auth);
+  settingsRoutes(router, db, ctx);
+  staffRoutes(router, db, ctx, auth);
+  kycRoutes(router, db, ctx, storage);
   networkRoutes(router, db, ctx, auth);
   engagementRoutes(router, db, ctx, auth);
   router.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));

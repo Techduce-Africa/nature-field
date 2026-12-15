@@ -109,6 +109,7 @@ export const statusTone: Record<string, Tone> = {
   public: 'green', private: 'grey', inactive: 'grey',
   pending_payment: 'amber', awaiting: 'amber', paid: 'green', processing: 'blue', shipped: 'blue', delivered: 'green', failed: 'red', refunded: 'grey',
   open: 'amber', answered: 'blue', closed: 'grey', pending: 'amber', available: 'green', reversed: 'grey',
+  under_review: 'blue', correction_requested: 'amber', invited: 'amber', verified: 'green', accepted: 'green', not_required: 'grey',
 };
 export const stockLabel: Record<string, string> = { in: 'In stock', low: 'Low stock', out: 'Out of stock' };
 export function StatusBadge({ status, label }: { status: string; label?: string }) {

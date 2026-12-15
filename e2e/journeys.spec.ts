@@ -15,6 +15,7 @@ test('customer shops, checks out, receives staff fulfilment and support; respons
   let customerId: string | undefined;
   let productId: string | undefined;
   const previous = await db.retailSettings.findUnique({ where: { id: 1 } });
+  const { id: profileId, ...previousProfile } = await db.businessProfile.findUniqueOrThrow({ where: { id: 1 } });
   const adminContext = await browser.newContext({ baseURL });
   const staff = await adminContext.newPage();
   try {
@@ -43,7 +44,15 @@ test('customer shops, checks out, receives staff fulfilment and support; respons
     productId = (await created.json()).id;
     const variant = await db.productVariant.findFirstOrThrow({ where: { productId } });
     expect((await staff.request.post(`/api/foundation/v1/admin/variants/${variant.id}/stock`, { headers, data: { type: 'receive', quantity: 20, reason: 'E2E stock receipt' } })).status()).toBe(201);
-    await staff.goto('/admin/store-settings');
+    await staff.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(staff.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await staff.getByLabel('Business name', { exact: true }).fill(`Nature Field QA ${tag}`);
+    await staff.getByRole('button', { name: 'Save business profile' }).click();
+    await expect(staff.getByText('Business profile saved.')).toBeVisible();
+    await staff.reload();
+    await expect(staff.getByLabel('Business name', { exact: true })).toHaveValue(`Nature Field QA ${tag}`);
+    await staff.getByRole('tab', { name: 'Other controls' }).click();
+    await staff.getByRole('button', { name: 'Open retail checkout' }).click();
     await expect(staff.getByRole('heading', { name: 'Store settings' })).toBeVisible();
     const ordering = staff.getByRole('switch', { name: 'Online ordering enabled', exact: true });
     if (await ordering.getAttribute('aria-checked') !== 'true') await ordering.click();
@@ -60,7 +69,20 @@ test('customer shops, checks out, receives staff fulfilment and support; respons
     await page.getByLabel('Confirm password', { exact: true }).fill(password);
     await page.getByRole('checkbox').first().check();
     await page.getByRole('button', { name: /Create account/i }).click();
-    await expect(page.getByRole('heading', { name: 'Welcome back, Retail E2E Customer' })).toBeVisible();
+    const welcome = page.getByRole('heading', { name: 'Welcome back, Retail E2E Customer' });
+    const limited = page.getByRole('alert').filter({ hasText: /Too many/i });
+    await expect(welcome.or(limited)).toBeVisible();
+    if (await limited.isVisible()) {
+      // Parallel workers share Better Auth's local rate-limit bucket; wait for the window and finish the same journey.
+      await page.waitForTimeout(61_000);
+      if (await db.user.count({ where: { email } })) {
+        await page.goto('/account/auth');
+        await page.getByLabel('Email address', { exact: true }).fill(email);
+        await page.getByLabel('Password', { exact: true }).fill(password);
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      } else await page.getByRole('button', { name: /Create account/i }).click();
+    }
+    await expect(welcome).toBeVisible();
     customerId = (await db.user.findUniqueOrThrow({ where: { email } })).id;
     const nav = page.getByRole('navigation', { name: 'Customer account' });
     await expect(page.getByRole('complementary', { name: 'Workspace sidebar' })).toBeVisible();
@@ -153,6 +175,7 @@ test('customer shops, checks out, receives staff fulfilment and support; respons
     if (productId) await db.product.delete({ where: { id: productId } });
     if (previous) await db.retailSettings.update({ where: { id: 1 }, data: previous });
     else await db.retailSettings.deleteMany({ where: { id: 1 } });
+    await db.businessProfile.update({ where: { id: profileId }, data: previousProfile });
     await db.$disconnect();
   }
 });

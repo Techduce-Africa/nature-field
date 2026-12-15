@@ -10,7 +10,7 @@ Repeated scenario loading passed without duplication. The dedicated QA product h
 
 Resolved regressions include the encoded authentication return assertion and mobile table overflow. A subsequent staff sign-in failure was explicitly HTTP 429 from Better Auth's shared per-path test bucket; the browser test now waits for the actual rate-limit response and retries once after the cooldown. Authentication protections remain enabled. The complete connected suite subsequently passed in one run.
 
-Current release gaps: email verification/recovery and automated invitation delivery; approved production commercial rules; durable hosted storage configuration; online payment gateway if required; connected fine-grained staff permissions, promotions/reviews and KYC operations. Historical sections below are not evidence those modules are complete.
+Current release gaps: email verification/recovery and automated invitation delivery; approved production commercial rules (delivery fees, tax rate, KYC documents per category); durable hosted storage configuration; online payment gateway credentials if required; promotions/reviews (extra scope). Staff roles, manual KYC, settings and catalogue CSV import are now connected (see §17). Historical sections below are not evidence those modules are complete.
 
 ## Slice 2 access review — 2026-11-25
 
@@ -295,3 +295,31 @@ The launch blockers in section 15 are superseded where the connected checkout an
 - Durable hosted media storage credentials.
 - Promotions, reviews and KYC.
 - Approved legal policy content.
+
+## 17. Platform controls, manual KYC and catalogue import — 2026-12-15
+
+Builds on the connected platform above, including Claude's homepage redesign (Claude's commit `911011f`). Two layout faults on top of that redesign were corrected: the product grids overflowed at 768 px tablet width, and the cookie banner covered the Developer Mode launcher.
+
+- **Settings centre** (`/admin/settings`, tabbed): business profile; KYC rules per distributor category; delivery zones with fees and delivery-time text; tax recording; payment-gateway choice; staff invitations and roles. Each section is filtered by role, version-checked (a stale save returns 409) and audited.
+- **Delivery zones**: the customer cart and checkout quote delivery for the selected address. An address outside every active zone, or in a zone with no fee set, cannot check out.
+- **Staff roles (RBAC)**: Super Administrator, Operations, Catalogue, Fulfilment, Finance, Content, Support, KYC Reviewer and Viewer. Invitations use single-use activation links. Suspending a staff member ends their sessions. The last active Super Administrator cannot be removed.
+- **Manual KYC**: applicants choose a category; individual resellers also give an ID type and ID number (only the last 4 digits are stored) and upload private documents. Reviewers accept documents or request corrections, then mark checks verified. Approval is blocked until all required checks pass. Only staff with the `kyc.review` permission can open documents, and every view is audited.
+- **Catalogue CSV import/export** (`/admin/products` → Import / export):
+  - Export the full catalogue, edit it in a spreadsheet, preview the changes, then apply.
+  - Rows are matched by SKU (ignoring case) and products by slug.
+  - A column left out of the file leaves that field unchanged; a blank cell in an included column clears it.
+  - Changes to `stock_on_hand` require a reason, are recorded as stock movements (reference `csv-import`), and cannot drop below stock reserved for open orders.
+  - Formula-like cells are neutralised in exports.
+  - Nothing is ever deleted.
+- **Shop readiness banner** on Products: counts active products without a photo, SKUs without a retail price and SKUs out of stock.
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm test` | 23 passed |
+| Backend (`foundation`, `platform`, `journeys`, `controls`) | 9 passed. `controls` covers settings, delivery zones, staff RBAC, KYC end to end and catalogue CSV import |
+| `npm run build` then connected E2E | 10 passed (KYC upload/verify/approve in browser, Settings tabs) |
+| `npm run test:developer` | 11 passed |
+| Production-separation suite | 10 passed |
+
+Client must still supply or confirm: the KYC documents required for each category; delivery fees and zones; the tax rate; payment gateway credentials; the email provider; hosted (S3-compatible) storage; real stock quantities, which can be loaded with the CSV import; and a photo for Shea Butter & Honey Shampoo. Promotions and product reviews are outside the agreed scope and have not been built.

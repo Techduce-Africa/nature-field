@@ -124,14 +124,21 @@ test('a distributor applies, activates, orders in bulk and sees fulfilment; CMS 
     await test.step('applicant submits and tracks a real application', async () => {
       await dist.goto('/distributors/apply');
       await dist.getByLabel('Full name').fill('Test Applicant');
-      await dist.getByLabel('Business name').fill(business);
+      await dist.getByLabel('Business or trading name').fill(business);
       await dist.getByLabel('Email address').fill(distributorEmail);
       await dist.getByLabel('Phone number').fill('+234 818 000 0000');
       await dist.getByLabel('City', { exact: true }).fill('Ikeja');
       await dist.getByLabel('State or region').fill('Lagos');
+      await dist.getByRole('radio', { name: /Individual reseller/ }).check();
+      await dist.getByLabel('Government ID type').selectOption('nin');
+      await dist.getByLabel('ID number').fill('12345678901');
       await dist.getByRole('checkbox', { name: /I agree to let Nature Field/ }).check();
       await dist.getByRole('button', { name: 'Submit application', exact: true }).click();
       await expect(dist.getByRole('heading', { name: 'Application received' })).toBeVisible();
+      await dist.getByLabel('Upload Government-issued photo ID').setInputFiles({
+        name: 'e2e-id.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% e2e sample\n%%EOF\n'),
+      });
+      await expect(dist.getByTestId('kyc-panel').getByText('e2e-id.pdf')).toBeVisible();
       const applicationReference = (await dist.getByTestId('application-reference').textContent())?.trim() ?? '';
       expect(await db.distributorApplication.count({ where: { reference: applicationReference, status: 'submitted' } })).toBe(1);
       expect(await db.user.count({ where: { email: distributorEmail } })).toBe(0);
@@ -150,6 +157,13 @@ test('a distributor applies, activates, orders in bulk and sees fulfilment; CMS 
       await page.getByLabel('Search applications').fill(distributorEmail);
       await page.getByRole('row').filter({ hasText: business }).getByRole('button', { name: 'Review' }).click();
       const drawer = page.getByRole('dialog', { name: `Review ${business}` });
+      await drawer.getByRole('button', { name: 'Approve and issue invitation' }).click();
+      await expect(drawer.getByRole('alert')).toContainText('Verify the identity check before approving.');
+      await drawer.getByRole('link', { name: 'View' }).waitFor();
+      await drawer.getByRole('button', { name: 'Accept document' }).click();
+      await expect(drawer.getByRole('button', { name: 'Accept document' })).toHaveCount(0);
+      await drawer.getByRole('button', { name: 'Mark verified' }).click();
+      await expect(drawer.getByLabel('Identity verification').getByText('Verified', { exact: true })).toBeVisible();
       await drawer.getByLabel('Wholesale tier').selectOption({ label: tierName });
       await drawer.getByRole('button', { name: 'Approve and issue invitation' }).click();
       await expect(drawer.getByLabel('Activation link')).toBeVisible();

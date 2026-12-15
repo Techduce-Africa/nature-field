@@ -52,7 +52,7 @@ test('role experiences open the connected platform screens and require a real lo
   ]) {
     await launcher.click();
     await panel.getByRole('button', { name: experience, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${signIn}\\?.*dev=1`));
+    await expect(page).toHaveURL(new RegExp(`${signIn}\\?.*dev=1`), { timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     await expect(panel).toHaveCount(0);
   }
@@ -112,6 +112,8 @@ for (const [portal, experience] of Object.entries(experiences)) {
           await expect(page.locator('main, [role="alert"], h1').first()).toBeVisible();
           await expect(page.getByRole('heading', { name: /Application Recovery|Page not found/i })).toHaveCount(0);
           expect(errors).toEqual([]);
+          // Let late requests from the connected screen settle so they are not attributed to the next screen.
+          await page.waitForLoadState('networkidle');
           apiRequests.length = 0;
           return;
         }

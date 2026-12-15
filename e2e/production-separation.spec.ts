@@ -268,7 +268,13 @@ test('production keeps contact, registration and shopping limitations actionable
   await page.route('**/api/foundation/v1/distributor-applications', route =>
     route.fulfill({ status: 503, json: { message: 'Application service unavailable.' } }));
   await page.getByLabel('Full name').fill('Test Applicant');
-  await page.getByLabel('Business name').fill('Test Business');
+  await page.getByLabel('Business or trading name').fill('Test Business');
+  const reseller = page.getByRole('radio', { name: /Individual reseller/ });
+  if (await reseller.count()) {
+    await reseller.check();
+    await page.getByLabel('Government ID type').selectOption('nin');
+    await page.getByLabel('ID number').fill('12345678901');
+  }
   await page.getByLabel('Email address').fill('applicant@example.test');
   await page.getByLabel('Phone number').fill('+234 818 000 0000');
   await page.getByLabel('City', { exact: true }).fill('Ikeja');

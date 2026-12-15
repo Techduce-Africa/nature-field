@@ -29,7 +29,7 @@ export function RetailOrdersPage() {
 
 function RetailOrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const notice = useNotice();
-  const { canManage } = useConsole();
+  const canPay = useConsole().can('payments.manage');
   const { data, error, reload } = useLoad(() => platformApi.retailOrder(id), [id]);
   const [note, setNote] = useState('');
   const [tracking, setTracking] = useState('');
@@ -60,10 +60,10 @@ function RetailOrderDrawer({ id, onClose }: { id: string; onClose: () => void })
         {!data.next.length && <p className="text-sm text-[#6F786D]">No further order transitions are available.</p>}</div></Card>
       <Card title="Payment records"><p className="mb-3 text-sm">{paymentMethodLabel[o.paymentMethod]} · {o.paymentStatus}</p>
         <ul className="space-y-2 text-xs">{data.payments.map(p => <li key={p.id}>{formatMoney(p.amountMinor, p.currency)} · {p.status} · {p.providerRef || 'No external reference'} · {formatDate(p.createdAt, true)}</li>)}</ul>
-        {canManage && ((o.paymentStatus === 'awaiting' && o.status !== 'cancelled') || (o.paymentStatus === 'paid' && o.status === 'cancelled')) && <div className="mt-4 space-y-3">
+        {canPay && ((o.paymentStatus === 'awaiting' && o.status !== 'cancelled') || (o.paymentStatus === 'paid' && o.status === 'cancelled')) && <div className="mt-4 space-y-3">
           <TextInput label="Bank / receipt reference" maxLength={120} value={paymentRef} onChange={e => setPaymentRef(e.target.value)} />
           <p className="text-xs text-[#6A4305]">Record only money actually received or refunded. This does not execute a bank transaction.</p>
-          <ManageButton disabled={busy} onClick={() => void payment(o.paymentStatus === 'paid' ? 'refunded' : 'paid')}>{o.paymentStatus === 'paid' ? 'Record refund' : 'Confirm payment received'}</ManageButton>
+          <Button disabled={busy} onClick={() => void payment(o.paymentStatus === 'paid' ? 'refunded' : 'paid')}>{o.paymentStatus === 'paid' ? 'Record refund' : 'Confirm payment received'}</Button>
         </div>}
       </Card>
       <Card title="Stock movement"><ul className="space-y-1 text-xs">{data.movements.map(m => <li key={m.id}>{m.type} · {m.quantity} units · on hand {m.onHandAfter}, reserved {m.reservedAfter} · {formatDate(m.createdAt, true)}</li>)}</ul></Card>

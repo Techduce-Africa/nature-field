@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownUp, Boxes, GripVertical, History, ImagePlus, Package, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDownUp, Boxes, Download, FileSpreadsheet, GripVertical, History, ImagePlus, Package, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { useRouter } from '../../../app/router';
 import { Button } from '../../../components/ui';
-import { consoleApi, errorText, formatDate, formatMoney, fromMinor, toMinor, type InventoryItem, type Movement, type Product, type ProductImage } from '../api';
+import { consoleApi, errorText, formatDate, formatMoney, fromMinor, toMinor, type CatalogueImport, type InventoryItem, type Movement, type Product, type ProductImage } from '../api';
 import { ManageButton, useConsole } from '../AdminConsole';
 import {
   Badge, Card, Drawer, Empty, ErrorPanel, inputClass, Loading, Modal, PageHeader, Pager, Select, SortHeader, StatusBadge, stockLabel, Table, Tabs, td,
@@ -125,6 +125,97 @@ function ProductEditor({ initial, categories, onClose, onSaved }: { initial: Pro
   );
 }
 
+const templateCsv = 'product_slug,product_name,category,product_status,description,sku,variant_name,retail_price,stock_on_hand,low_stock_at,sku_active\r\n'
+  + 'example-hair-oil,Example Hair Oil,Hair oils,draft,Short product description,NF-EXAMPLE-100,100 ml,4500.00,24,5,yes\r\n';
+
+function CatalogueImportDrawer({ onClose, onApplied }: { onClose: () => void; onApplied: () => void }) {
+  const notice = useNotice();
+  const { canManage } = useConsole();
+  const [csv, setCsv] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [reason, setReason] = useState('');
+  const [result, setResult] = useState<CatalogueImport | null>(null);
+  const [busy, setBusy] = useState<'' | 'preview' | 'apply'>('');
+  const [error, setError] = useState('');
+  async function pick(file: File | undefined) {
+    setResult(null); setError('');
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name)) { setError('Choose a .csv file. In Excel or Google Sheets use "Save as / Download → CSV".'); return; }
+    if (file.size > 850_000) { setError('The file is too large. Split it into smaller files.'); return; }
+    setFileName(file.name);
+    setCsv(await file.text());
+  }
+  async function run(apply: boolean) {
+    if (!csv) { setError('Choose a CSV file first.'); return; }
+    if (apply && result?.summary.stockChanges && reason.trim().length < 3) { setError('Give a reason for the stock changes.'); return; }
+    setBusy(apply ? 'apply' : 'preview'); setError('');
+    try {
+      const next = await consoleApi.importCatalogue({ csv, apply, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+      setResult(next);
+      if (apply) { notice('success', `Import applied: ${next.summary.skus.create} new and ${next.summary.skus.update} updated SKUs.`); onApplied(); }
+    } catch (failure) { setError(errorText(failure)); } finally { setBusy(''); }
+  }
+  const s = result?.summary;
+  const changed = result?.rows.filter(r => r.errors.length || r.action !== 'unchanged') ?? [];
+  const canApply = canManage && result && !result.applied && !s?.errors && (s!.skus.create + s!.skus.update + s!.products.create + s!.products.update) > 0
+    && (!s!.stockChanges || result.inventoryPermission);
+  return (
+    <Drawer open wide title="Import or export catalogue" description="Update products, SKUs, retail prices, stock and low-stock alerts in bulk from a spreadsheet."
+      onClose={() => { if (!busy) onClose(); }}
+      footer={<><Button variant="outline" onClick={onClose} disabled={!!busy}>Close</Button>
+        {canManage && <Button variant="outline" loading={busy === 'preview'} disabled={!csv || !!busy} onClick={() => void run(false)}>Preview changes</Button>}
+        {canManage && <Button loading={busy === 'apply'} disabled={!canApply || !!busy} onClick={() => void run(true)}>Apply import</Button>}</>}>
+      <div className="space-y-6">
+        <Card title="1. Download" description="Export the current catalogue, edit it in a spreadsheet, then import it back. Rows are matched by SKU; products by slug.">
+          <div className="flex flex-wrap gap-2">
+            <a className="inline-flex items-center gap-2 rounded-xl border border-[#D7D9CF] bg-white px-4 py-2 text-sm font-semibold text-[#1F241F] hover:bg-[#F4F5EF]" href={consoleApi.catalogueExportUrl} download>
+              <Download aria-hidden className="size-4" />Export current catalogue</a>
+            <a className="inline-flex items-center gap-2 rounded-xl border border-[#D7D9CF] bg-white px-4 py-2 text-sm font-semibold text-[#1F241F] hover:bg-[#F4F5EF]"
+              href={`data:text/csv;charset=utf-8,${encodeURIComponent(templateCsv)}`} download="nature-field-catalogue-template.csv">
+              <FileSpreadsheet aria-hidden className="size-4" />Download blank template</a>
+          </div>
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-[#5A6258]">
+            <li><b>retail_price</b> is in Naira (e.g. 4500.00). Leave it blank to keep the price as “not set”.</li>
+            <li><b>stock_on_hand</b> sets the counted quantity. Leave blank to keep stock unchanged. Each change is recorded as a stock movement.</li>
+            <li><b>low_stock_at</b> blank turns the low-stock alert off. <b>sku_active</b> is yes or no.</li>
+            <li>Products or SKUs missing from the file are not changed or deleted.</li>
+          </ul>
+        </Card>
+        {canManage && <Card title="2. Upload and preview">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[#D7D9CF] bg-[#FBFBF8] p-6 text-center text-sm hover:border-[#285B3B]">
+            <Upload aria-hidden className="size-6 text-[#285B3B]" />
+            <span className="font-semibold">{fileName || 'Choose a CSV file'}</span>
+            <span className="text-xs text-[#5A6258]">Up to 2,000 rows. Nothing changes until you press Apply import.</span>
+            <input type="file" accept=".csv,text/csv" className="sr-only" aria-label="Catalogue CSV file" onChange={e => void pick(e.target.files?.[0])} />
+          </label>
+          {error && <p role="alert" className="mt-3 rounded-lg bg-[#FBE9E7] p-3 text-sm text-[#A32A24]">{error}</p>}
+        </Card>}
+        {result && s && <Card title={result.applied ? 'Import applied' : '3. Review changes'}
+          description={result.applied ? 'The catalogue, storefront and wholesale catalogue now reflect these changes.' : s.errors ? 'Fix the rows marked in red, save the file and choose it again.' : 'Check the changes below, then press Apply import.'}>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {[['New products', s.products.create], ['Updated products', s.products.update], ['New SKUs', s.skus.create], ['Updated SKUs', s.skus.update]].map(([label, n]) => (
+              <div key={label} className="rounded-xl bg-[#F4F5EF] p-3"><p className="text-xs text-[#5A6258]">{label}</p><p className="text-xl font-semibold tabular-nums">{n}</p></div>))}
+          </div>
+          <p className="mt-3 text-sm text-[#5A6258]">{s.rows} rows · {s.skus.unchanged} unchanged · {s.stockChanges} stock change{s.stockChanges === 1 ? '' : 's'}
+            {s.errors ? <> · <span className="font-semibold text-[#A32A24]">{s.errors} problem{s.errors === 1 ? '' : 's'}</span></> : null}</p>
+          {!result.applied && s.stockChanges > 0 && (result.inventoryPermission
+            ? <div className="mt-4"><TextInput label="Reason for stock changes" value={reason} placeholder="e.g. Monthly stock count — Ikeja warehouse" onChange={e => setReason(e.target.value)} /></div>
+            : <p className="mt-4 rounded-lg bg-[#FFF4DF] p-3 text-sm text-[#6A4305]">Your role cannot change stock. Remove the stock_on_hand values or ask an inventory manager to import this file.</p>)}
+          {changed.length ? <ul className="mt-4 max-h-[26rem] divide-y divide-[#EEEFE8] overflow-auto rounded-xl border border-[#E4E5DC]">
+            {changed.map(r => (
+              <li key={r.line} className={`p-3 text-sm ${r.errors.length ? 'bg-[#FDF3F1]' : ''}`}>
+                <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-[#8A9186]">Line {r.line}</span><b>{r.sku || '—'}</b><span className="text-xs text-[#5A6258]">{r.slug}</span>
+                  {r.errors.length ? <Badge tone="red">Problem</Badge> : <Badge tone={r.action === 'create' ? 'green' : 'blue'}>{r.action === 'create' ? 'New' : 'Update'}</Badge>}</div>
+                {[...r.errors.map(e => ['e', e]), ...r.changes.map(c => ['c', c])].map(([k, t], i) => (
+                  <p key={i} className={`mt-1 text-xs ${k === 'e' ? 'font-semibold text-[#A32A24]' : 'text-[#3F463E]'}`}>{t}</p>))}
+              </li>))}
+          </ul> : <p className="mt-4 text-sm text-[#5A6258]">No differences from the current catalogue.</p>}
+        </Card>}
+      </div>
+    </Drawer>
+  );
+}
+
 export function ProductsPage() {
   const { search } = useRouter();
   const [q, setQ] = useState('');
@@ -134,6 +225,7 @@ export function ProductsPage() {
   const { data, error, loading, reload } = useLoad(() => consoleApi.products({ q: query, status, category }), [query, status, category]);
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [opening, setOpening] = useState(false);
+  const [importing, setImporting] = useState(false);
   const notice = useNotice();
   const { sorted, sort, onSort } = useSorted(data?.products ?? [], 'updated' as 'name' | 'updated' | 'stock' | 'status',
     (p, k) => k === 'name' ? p.name : k === 'status' ? p.status : k === 'stock' ? p.variants.reduce((s, v) => s + v.available, 0) : Date.parse(p.updatedAt), -1);
@@ -143,10 +235,26 @@ export function ProductsPage() {
     try { setEditing(toDraft((await consoleApi.product(id)).product)); } catch (failure) { notice('error', errorText(failure)); } finally { setOpening(false); }
   }
   React.useEffect(() => { const id = new URLSearchParams(search).get('product'); if (id) void open(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const gaps = useMemo(() => {
+    const active = (data?.products ?? []).filter(p => p.status === 'active');
+    const skus = active.flatMap(p => p.variants.filter(v => v.active));
+    return { noImage: active.filter(p => !p.images.length).length, noPrice: skus.filter(v => v.retailPriceMinor === null).length, noStock: skus.filter(v => v.state === 'out').length };
+  }, [data]);
+  const filtered = !!(q || status || category);
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Catalogue" title="Products" description="Manage product information, SKUs, retail prices and images."
-        actions={<ManageButton onClick={() => setEditing(toDraft())}><Plus aria-hidden className="size-4" />New product</ManageButton>} />
+        actions={<><Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet aria-hidden className="size-4" />Import / export</Button>
+          <ManageButton onClick={() => setEditing(toDraft())}><Plus aria-hidden className="size-4" />New product</ManageButton></>} />
+      {!filtered && data && (gaps.noImage + gaps.noPrice + gaps.noStock > 0) && (
+        <div role="status" className="rounded-2xl border border-[#EED29A] bg-[#FDF3DD] p-4 text-sm text-[#6A4305]">
+          <p className="font-semibold">Shop readiness: some active products need attention</p>
+          <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+            {gaps.noImage > 0 && <li>{gaps.noImage} without a photo</li>}
+            {gaps.noPrice > 0 && <li>{gaps.noPrice} SKU{gaps.noPrice === 1 ? '' : 's'} without a retail price (not purchasable)</li>}
+            {gaps.noStock > 0 && <li>{gaps.noStock} SKU{gaps.noStock === 1 ? '' : 's'} out of stock — set quantities in Inventory or by CSV import</li>}
+          </ul>
+        </div>)}
       <Card padded={false}>
         <div className="flex flex-col gap-3 border-b border-[#EEEFE8] p-4 lg:flex-row lg:items-center">
           <label className="relative flex-1"><span className="sr-only">Search products</span><Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8A9186]" />
@@ -177,6 +285,7 @@ export function ProductsPage() {
             text="Create a product, add its SKUs, then receive stock from Inventory." action={<ManageButton onClick={() => setEditing(toDraft())}>New product</ManageButton>} /></div>}
       </Card>
       {opening && <div className="fixed inset-0 z-40 grid place-items-center bg-black/10"><Loading rows={1} label="Opening product" /></div>}
+      {importing && <CatalogueImportDrawer onClose={() => setImporting(false)} onApplied={reload} />}
       {editing && <ProductEditor key={editing.id ?? 'new'} initial={editing} categories={data?.categories ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </div>
   );

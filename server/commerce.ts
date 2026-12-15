@@ -8,6 +8,7 @@ import type { Identity } from './identity';
 import { accrueWholesaleRewards } from './engagement';
 import { notify, notifyAdmins } from './notify';
 import { canTransition, MAX_STORED_INTEGER, wholesaleQuote, type QuoteLineInput } from './wholesaleRules';
+import { catalogueCsvRoutes } from './catalogueCsv';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const money = z.number().int().min(0).max(MAX_STORED_INTEGER);
@@ -96,6 +97,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
   }));
 
   // ---------- Staff: catalogue ----------
+  catalogueCsvRoutes(router, db, ctx);
   router.get('/admin/products', wrap(async (req, res) => {
     await ctx.staff(req);
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
@@ -154,12 +156,12 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
   }
 
   router.post('/admin/products', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'catalogue.manage');
     const product = await saveProduct(actor.id, res.locals.correlationId, parse(productInput, req.body, 'INVALID_PRODUCT'));
     res.status(201).json({ id: product.id });
   }));
   router.put('/admin/products/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'catalogue.manage');
     const product = await saveProduct(actor.id, res.locals.correlationId, parse(productInput, req.body, 'INVALID_PRODUCT'), idParam(req));
     res.json({ id: product.id });
   }));
@@ -180,7 +182,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.json({ movements: await db.stockMovement.findMany({ where: { variantId: idParam(req) }, orderBy: { createdAt: 'desc' }, take: 100 }) });
   }));
   router.post('/admin/variants/:id/stock', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'inventory.manage');
     const input = parse(z.strictObject({
       type: z.enum(['receive', 'adjust', 'count']),
       quantity: z.number().int().min(-1_000_000).max(1_000_000),
@@ -216,7 +218,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
       orderValueMinor: d.orders.filter(o => !['rejected', 'cancelled'].includes(o.status)).reduce((s, o) => s + o.subtotalMinor, 0) })) });
   }));
   router.post('/admin/distributors', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'distributors.manage');
     const input = parse(z.strictObject({
       email: z.string().trim().toLowerCase().email().max(200),
       businessName: z.string().trim().min(2).max(120),
@@ -237,7 +239,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.status(201).json({ id: userId });
   }));
   router.patch('/admin/distributors/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'distributors.manage');
     const id = req.params.id;
     const input = parse(z.strictObject({
       businessName: z.string().trim().min(2).max(120).optional(),
@@ -272,7 +274,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.json({ settings: config, tiers, variants, outstanding });
   }));
   router.put('/admin/wholesale/settings', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'wholesale.configure');
     const input = parse(z.strictObject({ enabled: z.boolean(), minOrderMinor: money.nullable() }), req.body, 'INVALID_SETTINGS');
     const current = await settings();
     const updated = await db.$transaction(async tx => {
@@ -284,7 +286,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
   }));
   const tierInput = z.strictObject({ name: z.string().trim().min(2).max(80), description: z.string().trim().max(300), active: z.boolean() });
   router.post('/admin/wholesale/tiers', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'wholesale.configure');
     const input = parse(tierInput, req.body, 'INVALID_TIER');
     const tier = await db.$transaction(async tx => {
       const tier = await tx.wholesaleTier.create({ data: input });
@@ -294,7 +296,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.status(201).json({ tier });
   }));
   router.put('/admin/wholesale/tiers/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'wholesale.configure');
     const input = parse(tierInput.extend({ offers: z.array(z.strictObject({
       variantId: z.string().uuid(), packSize: z.number().int().min(1).max(10_000), minPacks: z.number().int().min(1).max(100_000),
       packPriceMinor: money.refine(v => v > 0, 'Pack price must be greater than zero.'), active: z.boolean(),
@@ -494,7 +496,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.json({ order, movements });
   }));
   router.post('/admin/wholesale/orders/:id/transition', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'orders.manage');
     const input = parse(z.strictObject({ to: z.enum(['approved', 'fulfilled', 'rejected', 'cancelled']), note: z.string().trim().max(500) }), req.body, 'INVALID_TRANSITION');
     if (input.to === 'rejected' && !input.note) throw new ApiError(400, 'INVALID_TRANSITION', 'Give the distributor a reason for rejecting the order.');
     const id = idParam(req);

@@ -61,6 +61,7 @@ test('platform: catalogue, inventory, wholesale bulk cart, orders, CMS and media
   const users: string[] = [];
   const created = { products: [] as string[], tiers: [] as string[] };
   const previousSettings = await db.wholesaleSettings.findUnique({ where: { id: 1 } });
+  const { id: profileId, ...previousProfile } = await db.businessProfile.findUniqueOrThrow({ where: { id: 1 } });
   t.after(async () => {
     try {
       await db.wholesaleOrder.deleteMany({ where: { distributorId: { in: users } } });
@@ -72,6 +73,7 @@ test('platform: catalogue, inventory, wholesale bulk cart, orders, CMS and media
       await db.user.deleteMany({ where: { id: { in: users }, staff: null } });
       if (previousSettings) await db.wholesaleSettings.update({ where: { id: 1 }, data: previousSettings });
       else await db.wholesaleSettings.deleteMany({ where: { id: 1 } });
+      await db.businessProfile.update({ where: { id: profileId }, data: previousProfile });
     } finally { await db.$disconnect(); await rm(mediaDir, { recursive: true, force: true }); }
   });
   const password = randomBytes(24).toString('base64url');
@@ -91,6 +93,20 @@ test('platform: catalogue, inventory, wholesale bulk cart, orders, CMS and media
   const admin = await staffUser('admin');
   const viewer = await staffUser('viewer');
   const as = (cookie: string) => ({ ...command, Cookie: cookie });
+
+  const profilePath = base + '/admin/settings/business-profile';
+  await api.get(profilePath).expect(401);
+  await api.get(profilePath).set(as(viewer)).expect(403);
+  const profile = { ...previousProfile, businessName: ' Test Business ', website: 'https://example.test/' };
+  const { updatedAt: _updatedAt, ...profileInput } = profile;
+  await api.put(profilePath).set(as(viewer)).send(profileInput).expect(403);
+  await api.put(profilePath).set(as(admin)).send({ ...profileInput, website: 'javascript:alert(1)' }).expect(400);
+  const { body: savedProfile } = await api.put(profilePath).set(as(admin)).send(profileInput).expect(200);
+  assert.equal(savedProfile.profile.businessName, 'Test Business');
+  await api.put(profilePath).set(as(admin)).send({ ...profileInput, businessName: 'Stale edit' }).expect(409);
+  const { body: reread } = await api.get(profilePath).set(as(admin)).expect(200);
+  assert.deepEqual(reread, savedProfile);
+  assert.equal(await db.auditEvent.count({ where: { actorId: users[0], action: 'settings.business-profile.updated', resourceId: 'business-profile' } }), 1);
 
   // Catalogue
   const sku = `T-${randomUUID().slice(0, 8)}`.toUpperCase();

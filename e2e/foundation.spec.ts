@@ -6,7 +6,7 @@ import { connectDatabase } from '../server/db';
 import { createIdentity } from '../server/identity';
 
 test('connected staff authentication and protected foundation workspace', async ({ page }) => {
-  test.setTimeout(60000);
+  test.setTimeout(150000);
   const url = databaseUrl();
   expect(decodeURIComponent(new URL(url).pathname)).toBe('/nature_field_test');
   const db = connectDatabase(url);
@@ -76,7 +76,14 @@ test('connected staff authentication and protected foundation workspace', async 
     await expect(page.getByRole('status').filter({ hasText: 'session has expired' })).toBeVisible();
     await page.getByLabel('Staff email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
+    const resigning = page.waitForResponse(response => response.url().endsWith('/auth/sign-in/email') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    if ((await resigning).status() === 429) {
+      // Parallel workers share Better Auth's local rate-limit bucket.
+      await page.waitForTimeout(61_000);
+      await page.getByLabel('Password', { exact: true }).fill(password);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    }
     await expect(panel.getByText(`Signed in as ${email}`)).toBeVisible();
     await panel.getByRole('button', { name: 'Sign out of local backend' }).click();
     await expect(page).toHaveURL(/\/admin\/auth(?:\?dev=1)?$/);

@@ -1,4 +1,6 @@
 import { isDeveloperPreview } from '../../app/router';
+import type { Permission, StaffRoleId } from '../../services/staffPermissions';
+import type { KycCategory } from '../../services/distributorApplications';
 import { isConnectedPreviewPath } from './paths';
 import { FoundationApiError, request } from '../../services/foundationApi';
 import { foundationPath } from '../../services/foundationContracts';
@@ -8,8 +10,30 @@ export type OrderStatus = 'submitted' | 'approved' | 'fulfilled' | 'rejected' | 
 export type ContentStatus = 'draft' | 'scheduled' | 'published' | 'archived';
 export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'spreadsheet' | 'presentation';
 
-export interface Workspace { id: 'admin' | 'distributor' | 'customer'; label: string; role: string; path: string }
+export interface Workspace { id: 'admin' | 'distributor' | 'customer'; label: string; role: string; path: string; permissions?: Permission[] }
 export interface Me { email: string; name: string; workspaces: Workspace[] }
+
+export interface StaffMember {
+  id: string; email: string; name: string; role: StaffRoleId; status: 'invited' | 'active' | 'suspended';
+  createdAt: string; activated: boolean; lastActiveAt: string | null;
+}
+export interface KycSettings {
+  enabled: boolean; mode: 'manual' | 'automated' | 'hybrid'; automatedEnabled: boolean; provider: string;
+  fallbackToManual: boolean; manualReviewEnabled: boolean; autoApprove: boolean; categories: (KycCategory & { active: boolean })[];
+}
+export interface DeliveryZone { key: string; name: string; states: string[]; feeMinor: number | null; etaText: string; active: boolean }
+export interface SettingSections {
+  kyc: KycSettings;
+  delivery: { zones: DeliveryZone[] };
+  tax: { enabled: boolean; label: string; rateBasisPoints: number | null; pricesIncludeTax: boolean; registrationNumber: string };
+  payments: { gateway: 'none' | 'paystack' | 'flutterwave'; mode: 'test' | 'live' };
+}
+export interface SettingsBundle {
+  sections: { [K in keyof SettingSections]?: { value: SettingSections[K]; version: number; updatedAt: string | null } };
+  integrations: { storage: string; email: string; paystack: string; flutterwave: string };
+  kycProviders: string[];
+  paymentGateways: string[];
+}
 
 export interface Variant {
   id: string; sku: string; name: string; retailPriceMinor: number | null; stockOnHand: number; stockReserved: number;
@@ -21,6 +45,11 @@ export interface Product {
   mediaIds: string[]; images: ProductImage[]; variants: Variant[]; updatedAt: string; createdAt: string;
 }
 export interface InventoryItem extends Variant { product: { id: string; name: string; status: string } }
+export interface CatalogueImport {
+  applied: boolean; inventoryPermission: boolean;
+  summary: { rows: number; errors: number; stockChanges: number; products: Record<'create' | 'update' | 'unchanged', number>; skus: Record<'create' | 'update' | 'unchanged', number> };
+  rows: { line: number; slug: string; sku: string; action: 'create' | 'update' | 'unchanged'; changes: string[]; errors: string[] }[];
+}
 export interface Movement {
   id: string; type: string; quantity: number; onHandAfter: number; reservedAfter: number; reason: string;
   reference: string | null; actorId: string; createdAt: string;
@@ -117,6 +146,11 @@ export interface DistributorMe {
   orders: Partial<Record<OrderStatus, { count: number; valueMinor: number }>>;
 }
 export interface ActivityEvent { id: string; action: string; resourceId: string; correlationId: string; occurredAt: string; actor: string }
+export interface BusinessProfileInput {
+  businessName: string; registeredName: string; registrationNumber: string; contactEmail: string;
+  contactPhone: string; address: string; website: string; instagram: string; facebook: string; version: number;
+}
+export interface BusinessProfile extends BusinessProfileInput { updatedAt: string }
 
 const qs = (params: Record<string, string | number | undefined>) => {
   const search = new URLSearchParams();
@@ -166,6 +200,8 @@ export const consoleApi = {
   products: (p: { q?: string; status?: string; category?: string }) => get<{ products: Product[]; categories: string[] }>(`/admin/products${qs(p)}`),
   product: (id: string) => get<{ product: Product }>(`/admin/products/${id}`),
   saveProduct: (data: object, id?: string) => send<{ id: string }>(id ? `/admin/products/${id}` : '/admin/products', id ? 'PUT' : 'POST', data),
+  catalogueExportUrl: `${foundationPath}/admin/products/export.csv`,
+  importCatalogue: (data: { csv: string; apply: boolean; reason?: string }) => send<CatalogueImport>('/admin/products/import', 'POST', data),
   inventory: (p: { q?: string; state?: string }) => get<{ items: InventoryItem[] }>(`/admin/inventory${qs(p)}`),
   movements: (variantId: string) => get<{ movements: Movement[] }>(`/admin/variants/${variantId}/movements`),
   adjustStock: (variantId: string, data: { type: 'receive' | 'adjust' | 'count'; quantity: number; reason: string }) =>
@@ -228,6 +264,7 @@ export interface RetailLine {
 export interface RetailQuote {
   currency: string; lines: RetailLine[]; totalItems: number; subtotalMinor: number; shippingMinor: number; totalMinor: number;
   freeShippingFromMinor: number | null; paymentMethods: { id: string; label: string }[]; issues: string[]; canCheckout: boolean;
+  delivery?: { zone: { name: string; etaText: string } | null; zonesConfigured: boolean; state: string | null };
 }
 export interface RetailOrder {
   id: string; reference: string; status: RetailStatus; paymentMethod: string; paymentStatus: PaymentState; currency: string; totalItems: number;
@@ -278,6 +315,16 @@ export interface Finance {
 export type Portal = 'customer' | 'distributor';
 
 export const platformApi = {
+  businessProfile: () => get<{ profile: BusinessProfile }>('/admin/settings/business-profile'),
+  saveBusinessProfile: (data: BusinessProfileInput) => send<{ profile: BusinessProfile }>('/admin/settings/business-profile', 'PUT', data),
+  settingSections: () => get<SettingsBundle>('/admin/settings/sections'),
+  saveSettingSection: <K extends keyof SettingSections>(key: K, value: SettingSections[K], version: number) =>
+    send<{ section: { value: SettingSections[K]; version: number; updatedAt: string } }>(`/admin/settings/sections/${key}`, 'PUT', { value, version }),
+  staff: () => get<{ currentUserId: string; staff: StaffMember[] }>('/admin/staff'),
+  inviteStaff: (data: { email: string; name: string; role: StaffRoleId }) => send<{ id: string; invitation: { token: string; expiresAt: string } | null }>('/admin/staff', 'POST', data),
+  updateStaff: (id: string, data: { role?: StaffRoleId; status?: 'active' | 'suspended' }) => send<{ ok: true }>(`/admin/staff/${encodeURIComponent(id)}`, 'PATCH', data),
+  reissueStaffInvitation: (id: string) => send<{ invitation: { token: string; expiresAt: string } }>(`/admin/staff/${encodeURIComponent(id)}/invitation`, 'POST', {}),
+  activateStaff: (token: string, password: string) => send<void>('/staff/activate', 'POST', { token, password }),
   registerCustomer: (data: { name: string; email: string; password: string; consent: true }) => send('/customer/register', 'POST', data),
   shopSettings: () => get<ShopSettings>('/shop/settings'),
   shopProducts: () => get<{ products: ShopProduct[] }>('/catalogue/products'),
@@ -287,7 +334,7 @@ export const platformApi = {
   addresses: () => get<{ addresses: Address[] }>('/customer/addresses'),
   saveAddress: (data: AddressInput, id?: string) => send<{ address: Address }>(id ? `/customer/addresses/${id}` : '/customer/addresses', id ? 'PUT' : 'POST', data),
   deleteAddress: (id: string) => request(`/customer/addresses/${id}`, 'DELETE'),
-  retailCart: () => get<RetailQuote>('/customer/cart'),
+  retailCart: (addressId?: string) => get<RetailQuote>(`/customer/cart${addressId ? `?addressId=${encodeURIComponent(addressId)}` : ''}`),
   setRetailCart: (variantId: string, quantity: number) => send<RetailQuote>(`/customer/cart/${variantId}`, 'PUT', { quantity }),
   checkout: (data: { addressId: string; paymentMethod: string; note: string }, key: string) =>
     send<{ order: RetailOrder; replayed?: boolean }>('/customer/orders', 'POST', data, key),

@@ -45,7 +45,7 @@ function Inspector() {
     <>
       <button type="button" ref={launcher} aria-label="Open developer navigation" aria-haspopup="dialog" aria-controls="developer-navigation"
         onClick={() => dialog.current?.showModal()}
-        className="fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] z-40 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#1D472D] px-3 text-white shadow-lg hover:bg-[#285B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]">
+        className="fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] z-[60] inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#1D472D] px-3 text-white shadow-lg hover:bg-[#285B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B]">
         <Code2 size={18} aria-hidden="true" /><span className="text-[10px] font-bold uppercase tracking-wide">Simulation</span>
       </button>
       <dialog id="developer-navigation" ref={dialog} aria-labelledby="developer-title"

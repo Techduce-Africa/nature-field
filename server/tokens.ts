@@ -12,7 +12,12 @@ async function canActivate(tx: Prisma.TransactionClient, userId: string) {
   // Serialize invitation replacement and activation with each other and with staff suspension.
   const [distributor] = await tx.$queryRaw<{ status: string }[]>`
     SELECT status FROM "DistributorAccess" WHERE "userId" = ${userId} FOR UPDATE`;
-  return distributor?.status === 'active' && !await tx.account.count({ where: { userId, providerId: 'credential' } });
+  const [staff] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status::text FROM "StaffAccess" WHERE "userId" = ${userId} FOR UPDATE`;
+  const allowed = distributor?.status === 'active' || staff?.status === 'invited' || staff?.status === 'active';
+  // A suspended grant in either workspace blocks activation.
+  const blocked = distributor?.status === 'suspended' || staff?.status === 'suspended';
+  return allowed && !blocked && !await tx.account.count({ where: { userId, providerId: 'credential' } });
 }
 
 export async function issueActivationToken(tx: Prisma.TransactionClient, userId: string) {
@@ -44,5 +49,6 @@ export async function consumeActivationToken(db: Database, auth: Identity, token
       createdAt: new Date(), updatedAt: new Date(),
     } });
     await tx.user.update({ where: { id: userId }, data: { emailVerified: true } });
+    await tx.staffAccess.updateMany({ where: { userId, status: 'invited' }, data: { status: 'active' } });
   });
 }

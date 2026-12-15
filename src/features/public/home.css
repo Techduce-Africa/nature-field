@@ -203,7 +203,7 @@
 .nf-home .home-sm-card-image img { display: block; width: 100%; height: 100%; object-fit: contain; transition: transform .6s cubic-bezier(.16,1,.3,1); }
 .nf-home .home-sm-card:hover .home-sm-card-image img { transform: scale(1.05); }
 .nf-home .home-sm-card .home-product-name { font-size: 17px; }
-.nf-home .home-sm-products { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 28px; }
+.nf-home .home-sm-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 28px; }
 
 /* Wash Day */
 .nf-home .home-washday { background: var(--home-stone); }
@@ -219,7 +219,8 @@
 .nf-home .home-scalp-grid { display: grid; grid-template-columns: .35fr .65fr; align-items: start; gap: clamp(48px, 8vw, 120px); }
 .nf-home .home-scalp .home-heading { margin-top: 18px; }
 .nf-home .home-scalp-desc { margin-top: 18px; font-size: 15px; line-height: 1.8; color: var(--home-muted); }
-.nf-home .home-scalp-products { grid-template-columns: repeat(4, 1fr); }
+.nf-home .home-scalp-products { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nf-home :is(.home-washday-grid, .home-scalp-grid, .home-gel-grid) > * { min-width: 0; }
 
 /* Styling Gel feature */
 .nf-home .home-gel { background: var(--home-stone); }
@@ -281,6 +282,7 @@
 @media (min-width: 768px) and (max-width: 1023px) {
   .nf-home .home-hero-introduction { flex-basis: 48%; }
   .nf-home .home-product-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nf-home .home-scalp-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nf-home .home-product-bottom { margin-bottom: 32px; }
 }
 
@@ -329,7 +331,7 @@
   .nf-home .home-gel-grid,
   .nf-home .home-distributor-grid { grid-template-columns: 1fr; gap: 32px; }
   .nf-home .home-washday-image { display: none; }
-  .nf-home .home-scalp-products { grid-template-columns: repeat(2, 1fr); }
+  .nf-home .home-scalp-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nf-home .home-distributor { padding-block: 72px; }
   .nf-home .home-distributor-image { display: none; }
 }

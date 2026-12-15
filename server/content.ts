@@ -116,7 +116,7 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }
 
   router.post('/admin/media', raw, wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'media.manage');
     const stored = await storeUpload(req);
     const folder = (req.get('X-Folder') ? decodeURIComponent(req.get('X-Folder')!) : 'General').trim().slice(0, 60) || 'General';
     const visibility = req.get('X-Visibility') === 'private' ? 'private' : 'public';
@@ -137,7 +137,7 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }));
 
   router.put('/admin/media/:id/file', raw, wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'media.manage');
     const id = idParam(req);
     const current = await db.mediaAsset.findUnique({ where: { id } });
     if (!current) throw new ApiError(404, 'NOT_FOUND', 'File not found.');
@@ -157,7 +157,7 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }));
 
   router.patch('/admin/media/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'media.manage');
     const input = parse(z.strictObject({ title: z.string().trim().min(1).max(200).optional(), altText: z.string().trim().max(300).optional(),
       folder: z.string().trim().min(1).max(60).optional(), visibility: z.enum(['public', 'private']).optional() }), req.body, 'INVALID_MEDIA');
     const id = idParam(req);
@@ -178,7 +178,7 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }));
 
   router.delete('/admin/media/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'media.manage');
     const id = idParam(req);
     const [posts, products] = await Promise.all([
       db.$queryRaw<{ title: string }[]>`SELECT title FROM "ContentPost" WHERE "featuredMediaId" = ${id} OR blocks::text LIKE ${'%' + id + '%'} LIMIT 5`,
@@ -263,18 +263,18 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }
 
   router.post('/admin/content', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'content.manage');
     const post = await savePost(actor.id, res.locals.correlationId, parse(postInput, req.body, 'INVALID_CONTENT'));
     res.status(201).json({ id: post.id, updatedAt: post.updatedAt });
   }));
   router.put('/admin/content/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'content.manage');
     const post = await savePost(actor.id, res.locals.correlationId, parse(postInput, req.body, 'INVALID_CONTENT'), idParam(req));
     res.json({ id: post.id, updatedAt: post.updatedAt });
   }));
 
   router.post('/admin/content/:id/status', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'content.manage');
     const input = parse(z.strictObject({ action: z.enum(['publish', 'schedule', 'unpublish', 'archive']), scheduledFor: z.string().datetime().optional() }), req.body, 'INVALID_STATUS');
     const id = idParam(req);
     const post = await db.contentPost.findUnique({ where: { id } });
@@ -300,7 +300,7 @@ export function contentRoutes(router: Router, db: Database, ctx: ApiContext, sto
   }));
 
   router.delete('/admin/content/:id', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'content.manage');
     const id = idParam(req);
     await db.$transaction(async tx => {
       const post = await tx.contentPost.findUnique({ where: { id } });

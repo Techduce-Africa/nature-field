@@ -1,6 +1,6 @@
 export const adminConsolePaths = ['/admin', '/admin/reports', '/admin/orders', '/admin/products', '/admin/inventory', '/admin/distributors',
   '/admin/wholesale', '/admin/content', '/admin/cms', '/admin/media', '/admin/activity', '/admin/applications',
-  '/admin/retail-orders', '/admin/customers', '/admin/support', '/admin/finance', '/admin/store-settings', '/admin/cashback-ledger', '/admin/cashback-approvals'];
+  '/admin/retail-orders', '/admin/customers', '/admin/support', '/admin/finance', '/admin/settings', '/admin/store-settings', '/admin/cashback-ledger', '/admin/cashback-approvals'];
 
 export const distributorPaths = ['/distributor', '/distributor/wholesale', '/distributor/cart', '/distributor/orders', '/distributor/earnings',
   '/distributor/referrals', '/distributor/notifications', '/distributor/support', '/distributor/profile', '/distributor/cashback', '/distributor/cashback/history'];

@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from 'express';
 import type { Prisma } from './generated/prisma/client';
+import type { Permission, StaffRoleId } from '../src/services/staffPermissions';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -8,13 +9,16 @@ export class ApiError extends Error {
 export const wrap = (handler: RequestHandler): RequestHandler => (req, res, next) =>
   Promise.resolve().then(() => handler(req, res, next)).catch(next);
 
-export interface StaffActor { id: string; email: string; name: string; role: 'admin' | 'viewer'; canManageDrafts: boolean }
+export interface StaffActor {
+  id: string; email: string; name: string; role: StaffRoleId; permissions: readonly Permission[]; canManageDrafts: boolean;
+}
 export interface DistributorActor { id: string; email: string; businessName: string; tierId: string | null }
 
 export interface CustomerActor { id: string; email: string; displayName: string }
 
 export interface ApiContext {
-  staff(req: Request, manage?: boolean): Promise<StaffActor>;
+  /** `true` requires the Super Administrator role; a permission requires that specific grant. */
+  staff(req: Request, need?: boolean | Permission | readonly Permission[]): Promise<StaffActor>;
   distributor(req: Request): Promise<DistributorActor>;
   customer(req: Request): Promise<CustomerActor>;
   sessionUser(req: Request): Promise<{ id: string; email: string; name: string }>;

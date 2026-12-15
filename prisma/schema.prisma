@@ -265,6 +265,13 @@ model Verification {
 enum StaffRole {
   admin
   viewer
+  operations
+  catalogue
+  fulfilment
+  finance
+  content
+  support
+  kyc_reviewer
 }
 
 enum StaffStatus {
@@ -358,6 +365,21 @@ model ContentRevision {
   createdAt DateTime      @default(now())
 
   @@unique([postId, version])
+}
+
+model BusinessProfile {
+  id                 Int      @id @default(1)
+  businessName       String   @default("") @db.VarChar(150)
+  registeredName     String   @default("") @db.VarChar(150)
+  registrationNumber String   @default("") @db.VarChar(60)
+  contactEmail       String   @default("") @db.VarChar(254)
+  contactPhone       String   @default("") @db.VarChar(60)
+  address            String   @default("") @db.VarChar(500)
+  website            String   @default("") @db.VarChar(500)
+  instagram          String   @default("") @db.VarChar(500)
+  facebook           String   @default("") @db.VarChar(500)
+  version            Int      @default(1)
+  updatedAt          DateTime @updatedAt
 }
 
 model SettingDraft {
@@ -522,6 +544,23 @@ enum ApplicationStatus {
   submitted
   approved
   rejected
+  under_review
+  correction_requested
+}
+
+// Personal identity, business registration and authority-to-act are verified independently.
+enum KycCheckStatus {
+  not_required
+  pending
+  verified
+  correction_requested
+  rejected
+}
+
+enum KycDocumentStatus {
+  submitted
+  accepted
+  rejected
 }
 
 model DistributorApplication {
@@ -542,9 +581,63 @@ model DistributorApplication {
   reviewedAt        DateTime?
   distributorUserId String?
   createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @default(now()) @updatedAt
+  applicantType     String            @default("business") @db.VarChar(20)
+  category          String            @default("") @db.VarChar(40)
+  address           String            @default("") @db.VarChar(300)
+  idType            String            @default("") @db.VarChar(40)
+  idNumberLast4     String            @default("") @db.VarChar(4)
+  registeredName    String            @default("") @db.VarChar(150)
+  cacNumber         String            @default("") @db.VarChar(30)
+  authorityRole     String            @default("") @db.VarChar(80)
+  identityStatus    KycCheckStatus    @default(pending)
+  businessStatus    KycCheckStatus    @default(not_required)
+  authorityStatus   KycCheckStatus    @default(not_required)
+  documents         KycDocument[]
+  reviews           KycReviewEvent[]
 
   @@index([status, createdAt])
   @@index([email])
+}
+
+// Private KYC evidence. Never part of the media library and never served without kyc.review permission.
+model KycDocument {
+  id            String                 @id @default(uuid())
+  applicationId String
+  application   DistributorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  requirement   String                 @db.VarChar(40)
+  fileName      String                 @db.VarChar(200)
+  mimeType      String                 @db.VarChar(120)
+  sizeBytes     Int
+  checksum      String                 @db.Char(64)
+  storageKey    String                 @unique
+  status        KycDocumentStatus      @default(submitted)
+  reviewNote    String                 @default("") @db.VarChar(500)
+  createdAt     DateTime               @default(now())
+
+  @@index([applicationId])
+}
+
+model KycReviewEvent {
+  id            String                 @id @default(uuid())
+  applicationId String
+  application   DistributorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actorId       String?
+  action        String                 @db.VarChar(40)
+  scope         String                 @db.VarChar(20)
+  note          String                 @default("") @db.VarChar(500)
+  createdAt     DateTime               @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+// Versioned configuration sections (delivery, tax, payments, security, kyc). Values are validated by the API.
+model PlatformSetting {
+  key         String   @id @db.VarChar(40)
+  value       Json
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @default(now()) @updatedAt
 }
 
 // One-time activation links for invited distributors. Only the SHA-256 hash of the token is stored.

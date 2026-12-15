@@ -118,25 +118,50 @@ async function main() {
       }
     }
     const referral = await call<{ referralCode: string }>('/distributor/referrals', distributor);
-    async function application(email: string, name: string, status: 'submitted' | 'approved' | 'rejected', tierId: string | null, referralCode = '') {
+    const samplePdf = new TextEncoder().encode('%PDF-1.4\n% LOCAL QA SAMPLE ONLY - not a real identity document\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    async function uploadSample(reference: string, email: string, requirement: string) {
+      const response = await fetch(`${base}/distributor-applications/documents`, { method: 'POST', headers: {
+        Origin: origin, 'X-NF-Request': 'foundation', 'Content-Type': 'application/pdf', 'X-Application-Reference': reference,
+        'X-Application-Email': email, 'X-Requirement': requirement, 'X-File-Name': 'local-qa-sample-id.pdf',
+      }, body: samplePdf });
+      const body = await response.json();
+      if (!response.ok) throw new Error(`KYC upload: ${response.status} ${body?.message ?? 'Request failed'}`);
+      return body.document as { id: string };
+    }
+    type Stage = 'submitted' | 'under_review' | 'correction_requested' | 'approved' | 'rejected';
+    async function application(email: string, name: string, status: Stage, tierId: string | null, referralCode = '') {
       let record = await db.distributorApplication.findFirst({ where: { email }, orderBy: { createdAt: 'desc' } });
       if (!record) {
         const result = await call<{ application: { reference: string } }>('/distributor-applications', '', {
           email, businessName: name, contactName: name, phone: '+234 800 000 0000', city: 'Ikeja', state: 'Lagos',
           businessType: 'LOCAL QA sample business', message: 'LOCAL QA SAMPLE ONLY - real application workflow for local testing.',
-          referralCode, consent: true,
+          referralCode, consent: true, category: 'individual_reseller', idType: 'nin', idNumber: '00000000000',
         });
         record = await db.distributorApplication.findUniqueOrThrow({ where: { reference: result.application.reference } });
+        if (status !== 'submitted') await uploadSample(record.reference, email, 'government_id');
       }
       if (record.status === 'submitted' && status !== 'submitted') {
-        await call(`/admin/distributor-applications/${record.id}/review`, admin, status === 'approved'
-          ? { decision: 'approved', tierId, note: 'LOCAL QA approval for workflow testing only' }
-          : { decision: 'rejected', note: 'LOCAL QA rejection scenario - sample application is incomplete.' });
+        if (status === 'under_review' || status === 'correction_requested') {
+          await call(`/admin/distributor-applications/${record.id}/stage`, admin, status === 'under_review'
+            ? { status, note: 'LOCAL QA review started' }
+            : { status, note: 'LOCAL QA SAMPLE - the ID photo is blurred. Upload a clearer copy.' });
+        } else {
+          if (status === 'approved' && record.identityStatus === 'pending') {
+            const docs = await db.kycDocument.findMany({ where: { applicationId: record.id, status: 'submitted' } });
+            for (const doc of docs) await call(`/admin/kyc-documents/${doc.id}/review`, admin, { status: 'accepted', note: 'LOCAL QA sample accepted' });
+            await call(`/admin/distributor-applications/${record.id}/checks`, admin, { scope: 'identity', status: 'verified', note: 'LOCAL QA identity verified' });
+          }
+          await call(`/admin/distributor-applications/${record.id}/review`, admin, status === 'approved'
+            ? { decision: 'approved', tierId, note: 'LOCAL QA approval for workflow testing only' }
+            : { decision: 'rejected', note: 'LOCAL QA rejection scenario - sample application is incomplete.' });
+        }
         record = await db.distributorApplication.findUniqueOrThrow({ where: { id: record.id } });
       }
       return record;
     }
     await application('local-qa-distributor-pending@example.test', 'LOCAL QA - Awaiting approval', 'submitted', null);
+    await application('local-qa-distributor-kyc-review@example.test', 'LOCAL QA - KYC under review', 'under_review', null);
+    await application('local-qa-distributor-kyc-correction@example.test', 'LOCAL QA - KYC correction requested', 'correction_requested', null);
     await application('local-qa-distributor-rejected@example.test', 'LOCAL QA - Rejected application', 'rejected', null);
     await application('local-qa-distributor-invited@example.test', 'LOCAL QA - Awaiting activation', 'approved', tier.id);
     const accountScenarios = [

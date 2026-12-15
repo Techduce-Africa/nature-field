@@ -6,9 +6,10 @@ import { Prisma } from './generated/prisma/client';
 import { ApiError, idParam, parse, recordAudit, wrap, type ApiContext } from './http';
 import type { Identity } from './identity';
 import { consumeActivationToken, issueActivationToken, tokenPattern } from './tokens';
+import { applicantKycView, categoryFor, initialChecks, outstandingChecks, referencePattern } from './kyc';
+import { readSetting } from './platformSettings';
 import { distributorPasswordMin, distributorPasswordMax } from '../src/services/foundationContracts';
 
-const referencePattern = /^APP-[A-Za-z0-9_-]{24}$/;
 const applicationInput = z.strictObject({
   businessName: z.string().trim().min(2).max(120),
   contactName: z.string().trim().min(2).max(100),
@@ -20,18 +21,42 @@ const applicationInput = z.strictObject({
   message: z.string().trim().max(1500),
   referralCode: z.string().trim().max(20),
   consent: z.literal(true, { error: 'Agree to let Nature Field review your application.' }),
+  category: z.string().trim().max(40).optional(),
+  address: z.string().trim().max(300).optional(),
+  idType: z.enum(['', 'nin', 'passport', 'drivers_licence', 'voters_card']).optional(),
+  idNumber: z.string().trim().max(30).regex(/^[A-Za-z0-9 -]*$/, 'Use letters and numbers only for the ID number.').optional(),
+  registeredName: z.string().trim().max(150).optional(),
+  cacNumber: z.string().trim().max(30).optional(),
+  authorityRole: z.string().trim().max(80).optional(),
 });
 
-const publicApplication = { reference: true, status: true, createdAt: true } satisfies Prisma.DistributorApplicationSelect;
+const publicApplication = { id: true, reference: true, status: true, createdAt: true } satisfies Prisma.DistributorApplicationSelect;
 
 export function networkRoutes(router: Router, db: Database, ctx: ApiContext, auth: Identity) {
   router.post('/distributor-applications', wrap(async (req, res) => {
-    const { consent: _consent, ...input } = parse(applicationInput, req.body, 'INVALID_APPLICATION');
-    const application = await db.distributorApplication.create({
-      data: { ...input, reference: `APP-${randomBytes(18).toString('base64url')}` },
+    const { consent: _consent, idNumber, category: categoryKey, ...input } = parse(applicationInput, req.body, 'INVALID_APPLICATION');
+    const kyc = (await readSetting(db, 'kyc')).value;
+    const category = kyc.enabled ? categoryFor(kyc, categoryKey ?? '') : null;
+    if (kyc.enabled) {
+      if (!category) throw new ApiError(400, 'INVALID_APPLICATION', 'Choose the option that best describes you.');
+      if (category.identity && (!input.idType || !idNumber || idNumber.replace(/\W/g, '').length < 4)) {
+        throw new ApiError(400, 'INVALID_APPLICATION', 'Enter the type and number of your government-issued ID.');
+      }
+      if (category.business && category.applicantType === 'business' && !input.registeredName && !input.businessName) {
+        throw new ApiError(400, 'INVALID_APPLICATION', 'Enter your business name.');
+      }
+    }
+    // Only the last four characters of the ID number are kept; reviewers compare them against the uploaded document.
+    const { id, ...application } = await db.distributorApplication.create({
+      data: {
+        ...input, idType: input.idType ?? '', reference: `APP-${randomBytes(18).toString('base64url')}`,
+        idNumberLast4: idNumber ? idNumber.replace(/\W/g, '').slice(-4).toUpperCase() : '',
+        category: category?.key ?? '', applicantType: category?.applicantType ?? 'business',
+        ...initialChecks(kyc, category),
+      },
       select: publicApplication,
     });
-    res.status(201).json({ application });
+    res.status(201).json({ application, kyc: await applicantKycView(db, id) });
   }));
 
   router.post('/distributor-applications/status', wrap(async (req, res) => {
@@ -39,15 +64,16 @@ export function networkRoutes(router: Router, db: Database, ctx: ApiContext, aut
       reference: z.string().trim().regex(referencePattern, 'Enter the application reference as issued.'),
       email: z.string().trim().toLowerCase().email().max(254),
     }), req.body, 'INVALID_APPLICATION_LOOKUP');
-    const application = await db.distributorApplication.findUnique({ where: { reference, email }, select: publicApplication });
-    if (!application) throw new ApiError(404, 'NOT_FOUND', 'No application matches those details.');
-    res.json({ application });
+    const found = await db.distributorApplication.findUnique({ where: { reference, email }, select: publicApplication });
+    if (!found) throw new ApiError(404, 'NOT_FOUND', 'No application matches those details.');
+    const { id, ...application } = found;
+    res.json({ application, kyc: await applicantKycView(db, id) });
   }));
 
   router.get('/admin/distributor-applications', wrap(async (req, res) => {
-    await ctx.staff(req, true);
+    await ctx.staff(req, ['distributors.manage', 'kyc.review']);
     const { status, q } = parse(z.strictObject({
-      status: z.enum(['submitted', 'approved', 'rejected']).optional(),
+      status: z.enum(['submitted', 'under_review', 'correction_requested', 'approved', 'rejected']).optional(),
       q: z.string().trim().max(100).optional(),
     }), req.query, 'INVALID_APPLICATION_FILTER');
     const applications = await db.distributorApplication.findMany({
@@ -57,6 +83,7 @@ export function networkRoutes(router: Router, db: Database, ctx: ApiContext, aut
         { reference: { equals: q } },
       ] } : {}) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: { _count: { select: { documents: true } } },
       take: 100,
     });
     const tiers = await db.wholesaleTier.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
@@ -64,11 +91,14 @@ export function networkRoutes(router: Router, db: Database, ctx: ApiContext, aut
       where: { providerId: 'credential', userId: { in: applications.flatMap(a => a.distributorUserId ? [a.distributorUserId] : []) } },
       select: { userId: true },
     })).map(a => a.userId));
-    res.json({ applications: applications.map(a => ({ ...a, activated: !!a.distributorUserId && activated.has(a.distributorUserId) })), tiers });
+    res.json({ applications: applications.map(({ _count, ...a }) => ({
+      ...a, documentCount: _count.documents, outstandingChecks: outstandingChecks(a),
+      activated: !!a.distributorUserId && activated.has(a.distributorUserId),
+    })), tiers });
   }));
 
   router.post('/admin/distributor-applications/:id/review', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'distributors.manage');
     const id = idParam(req);
     const note = z.string().trim().max(500);
     const input = parse(z.discriminatedUnion('decision', [
@@ -79,11 +109,17 @@ export function networkRoutes(router: Router, db: Database, ctx: ApiContext, aut
       const invitation = await db.$transaction(async tx => {
         const application = await tx.distributorApplication.findUnique({ where: { id } });
         if (!application) throw new ApiError(404, 'NOT_FOUND', 'Application not found.');
+        if (input.decision === 'approved' && outstandingChecks(application).length) {
+          throw new ApiError(409, 'KYC_INCOMPLETE', `Verify the ${outstandingChecks(application).join(', ')} check${outstandingChecks(application).length > 1 ? 's' : ''} before approving.`);
+        }
         const claimed = await tx.distributorApplication.updateMany({
-          where: { id, status: 'submitted' },
+          where: { id, status: { in: ['submitted', 'under_review', 'correction_requested'] }, ...(input.decision === 'approved' ? {
+            identityStatus: application.identityStatus, businessStatus: application.businessStatus, authorityStatus: application.authorityStatus,
+          } : {}) },
           data: { status: input.decision, reviewNote: input.note, reviewedById: actor.id, reviewedAt: new Date() },
         });
-        if (!claimed.count) throw new ApiError(409, 'ALREADY_REVIEWED', 'This application has already been reviewed.');
+        if (!claimed.count) throw new ApiError(409, 'ALREADY_REVIEWED', 'This application has already been reviewed or its checks changed. Reload and try again.');
+        await tx.kycReviewEvent.create({ data: { applicationId: id, actorId: actor.id, action: input.decision, scope: 'application', note: input.note } });
         await recordAudit(tx, actor.id, `distributor.application.${input.decision}`, id, res.locals.correlationId);
         if (input.decision === 'rejected') return null;
         if (input.tierId && !await tx.wholesaleTier.count({ where: { id: input.tierId, active: true } })) {
@@ -117,7 +153,7 @@ export function networkRoutes(router: Router, db: Database, ctx: ApiContext, aut
   }));
 
   router.post('/admin/distributor-applications/:id/invitation', wrap(async (req, res) => {
-    const actor = await ctx.staff(req, true);
+    const actor = await ctx.staff(req, 'distributors.manage');
     const id = idParam(req);
     const invitation = await db.$transaction(async tx => {
       const application = await tx.distributorApplication.findUnique({ where: { id } });
