@@ -185,8 +185,8 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
     <label className="flex cursor-pointer items-start justify-between gap-4">
       <span><span className="block text-sm font-semibold text-[#1F241F]">{label}</span>{description && <span className="block text-xs text-[#5A6258]">{description}</span>}</span>
       <button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B] ${checked ? 'bg-[#285B3B]' : 'bg-[#C9CDBF]'}`}>
-        <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+        className={`relative mt-0.5 h-6 w-[2.75rem] shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B] ${checked ? 'bg-[#285B3B]' : 'bg-[#C9CDBF]'}`}>
+        <span className={`absolute top-[3px] size-[18px] rounded-full bg-white shadow-md transition-transform duration-200 ${checked ? 'translate-x-[1.375rem]' : 'translate-x-[3px]'}`} />
       </button>
     </label>
   );

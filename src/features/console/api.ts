@@ -314,6 +314,24 @@ export interface Finance {
 }
 export type Portal = 'customer' | 'distributor';
 
+export type ContactStatus = 'new' | 'read' | 'archived';
+export interface ContactEntry {
+  id: string; name: string; email: string; subject: string; message: string;
+  status: ContactStatus; ipAddress: string; userAgent: string; createdAt: string;
+}
+export interface AdminCustomer {
+  userId: string; email: string; name: string; displayName: string; phone: string;
+  active: boolean; orderCount: number; createdAt: string; lastActiveAt: string | null;
+}
+export interface AdminDistributor {
+  userId: string; email: string; name: string; businessName: string;
+  status: 'active' | 'suspended'; tier: string | null; referralCode: string | null;
+  phone: string; city: string; state: string; orderCount: number; createdAt: string;
+}
+export interface ImpersonationResult {
+  token: string; expiresAt: string; targetName: string; targetEmail: string; portalUrl: string | null;
+}
+
 export const platformApi = {
   businessProfile: () => get<{ profile: BusinessProfile }>('/admin/settings/business-profile'),
   saveBusinessProfile: (data: BusinessProfileInput) => send<{ profile: BusinessProfile }>('/admin/settings/business-profile', 'PUT', data),
@@ -373,7 +391,30 @@ export const platformApi = {
   saveRates: (data: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }) => send('/admin/finance/rates', 'PUT', data),
   addLedgerEntry: (data: { distributorId: string; type: 'adjustment' | 'payout'; amountMinor: number; description: string }) => send('/admin/finance/ledger', 'POST', data),
   setLedgerStatus: (id: string, status: 'available' | 'paid' | 'reversed') => send(`/admin/finance/ledger/${id}/status`, 'POST', { status }),
+  // Enquiries (contact form inbox)
+  enquiries: (status?: ContactStatus) => get<{ entries: ContactEntry[] }>(`/admin/enquiries${status ? `?status=${status}` : ''}`),
+  updateEnquiry: (id: string, status: ContactStatus) => send<{ entry: ContactEntry }>(`/admin/enquiries/${id}`, 'PATCH', { status }),
+  // User management
+  adminCustomers: (q?: string) => get<{ customers: AdminCustomer[] }>(`/admin/users/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  adminCustomer: (userId: string) => get<{ customer: AdminCustomer & { orders: RetailOrder[]; addresses: Address[] } }>(`/admin/users/customers/${userId}`),
+  updateAdminCustomer: (userId: string, data: { displayName?: string; phone?: string; active?: boolean }) =>
+    send(`/admin/users/customers/${userId}`, 'PATCH', data),
+  adminDistributors: (q?: string) => get<{ distributors: AdminDistributor[] }>(`/admin/users/distributors${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  updateAdminDistributor: (userId: string, data: { businessName?: string; phone?: string; status?: 'active' | 'suspended' }) =>
+    send(`/admin/users/distributors/${userId}`, 'PATCH', data),
+  generatePasswordReset: (userId: string) => send<{ resetUrl: string; expiresAt: string; email: string }>(`/admin/users/${userId}/password-reset`, 'POST', {}),
+  generateImpersonation: (userId: string) => send<ImpersonationResult>(`/admin/users/${userId}/impersonate`, 'POST', {}),
+  endImpersonation: (token: string) => send<{ ended: boolean }>('/admin/impersonation/end', 'POST', { token }),
+  validateImpersonation: (token: string) => get<{ valid: boolean; adminName: string; targetName: string; targetEmail: string; expiresAt: string }>(`/impersonate/validate?token=${encodeURIComponent(token)}`),
 };
+
+// Public contact form submission (no auth required)
+export const submitContact = (data: { name: string; email: string; subject: string; message: string; trap: string }) =>
+  request('/contact', 'POST', data) as Promise<{ message: string }>;
+
+// Password reset (no auth required)
+export const consumePasswordReset = (token: string, password: string) =>
+  request('/auth-ext/reset-password', 'POST', { token, password }) as Promise<{ message: string }>;
 
 export function errorText(failure: unknown, fallback = 'Something went wrong. Try again.') {
   if (failure instanceof FoundationApiError) return [failure.message, failure.correlationId && `Reference ${failure.correlationId}`].filter(Boolean).join(' · ');

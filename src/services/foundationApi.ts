@@ -6,6 +6,11 @@ export class FoundationApiError extends Error {
   constructor(readonly status: number, message: string, readonly correlationId?: string) { super(message); }
 }
 
+const IMPERSONATE_KEY = 'nf_impersonate_token';
+export function getImpersonationToken() { try { return sessionStorage.getItem(IMPERSONATE_KEY); } catch { return null; } }
+export function setImpersonationToken(token: string) { try { sessionStorage.setItem(IMPERSONATE_KEY, token); } catch {} }
+export function clearImpersonationToken() { try { sessionStorage.removeItem(IMPERSONATE_KEY); } catch {} }
+
 export async function request(path: string, method = 'GET', data?: object, key?: string): Promise<unknown> {
   if (isDeveloperPreview(window.location.search) && !isConnectedPreviewPath(window.location.pathname)) {
     throw new FoundationApiError(403, 'Connected services are disabled in the local simulation.');
@@ -13,6 +18,8 @@ export async function request(path: string, method = 'GET', data?: object, key?:
   const headers: Record<string, string> = { 'X-NF-Request': 'foundation' };
   if (data) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
+  const impersonateToken = getImpersonationToken();
+  if (impersonateToken) headers['X-Impersonate-Token'] = impersonateToken;
   const response = await fetch(`${foundationPath}${path}`, {
     method, headers, credentials: 'same-origin', body: data ? JSON.stringify(data) : undefined,
   });

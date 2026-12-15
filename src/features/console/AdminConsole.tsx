@@ -27,6 +27,8 @@ const SettingsPage = lazy(() => import('./admin/Settings').then(m => ({ default:
 const CustomersPage = lazy(() => import('./admin/Engagement').then(m => ({ default: m.CustomersPage })));
 const SupportDeskPage = lazy(() => import('./admin/Engagement').then(m => ({ default: m.SupportDeskPage })));
 const FinancePage = lazy(() => import('./admin/Finance').then(m => ({ default: m.FinancePage })));
+const EnquiriesPage = lazy(() => import('./admin/Enquiries').then(m => ({ default: m.EnquiriesPage })));
+const UsersPage = lazy(() => import('./admin/Users').then(m => ({ default: m.UsersPage })));
 
 type Need = Permission | readonly Permission[];
 interface ConsoleState { me: Me; role: string; permissions: readonly Permission[]; can(need: Need): boolean; canManage: boolean }
@@ -50,7 +52,8 @@ const nav = [
   { group: 'Commerce', items: [
     { path: '/admin/orders', label: 'Wholesale orders', icon: ClipboardList },
     { path: '/admin/retail-orders', label: 'Retail orders', icon: ClipboardList },
-    { path: '/admin/customers', label: 'Customers', icon: Users },
+    { path: '/admin/user-management', label: 'User management', icon: Users, need: ['customers.manage', 'distributors.manage'] as Need },
+    { path: '/admin/customers', label: 'Customers (legacy)', icon: Users },
     { path: '/admin/products', label: 'Products', icon: Package },
     { path: '/admin/inventory', label: 'Inventory', icon: Boxes },
     { path: '/admin/distributors', label: 'Distributors', icon: Users },
@@ -58,14 +61,15 @@ const nav = [
     { path: '/admin/wholesale', label: 'Wholesale rules', icon: Store },
     { path: '/admin/finance', label: 'Finance & rewards', icon: BarChart3, need: 'finance.view' as Need },
     { path: '/admin/support', label: 'Support desk', icon: ClipboardList },
+    { path: '/admin/enquiries', label: 'Enquiries', icon: ClipboardList, need: 'support.manage' as Need },
   ] },
   { group: 'Content', items: [
     { path: '/admin/content', label: 'Content & blog', icon: FileText },
     { path: '/admin/media', label: 'Media library', icon: ImageIcon },
   ] },
   { group: 'Governance', items: [
-    { path: '/admin/activity', label: 'Activity log',     icon: Activity, need: 'activity.view' as Need },
-        { path: '/admin/settings', label: 'Settings', icon: Settings2, need: settingsNeeds },
+    { path: '/admin/activity', label: 'Activity log', icon: Activity, need: 'activity.view' as Need },
+    { path: '/admin/settings', label: 'Settings', icon: Settings2, need: settingsNeeds },
   ] },
 ];
 
@@ -100,7 +104,9 @@ function PageBody({ path }: { path: string }) {
     case '/admin/retail-orders': return <RetailOrdersPage />;
     case '/admin/store-settings': return <StoreSettingsPage />;
     case '/admin/settings': return <SettingsPage />;
+    case '/admin/user-management': return <UsersPage />;
     case '/admin/customers': return <CustomersPage />;
+    case '/admin/enquiries': return <EnquiriesPage />;
     case '/admin/finance': case '/admin/cashback-ledger': case '/admin/cashback-approvals': return <FinancePage />;
     case '/admin/support': return <SupportDeskPage />;
     case '/admin/products': return <ProductsPage />;

@@ -19,6 +19,7 @@
     "db:seed": "tsx server/main.ts provision",
     "test:backend": "tsx --test --test-concurrency=1 server/foundation.test.ts server/platform.test.ts server/journeys.test.ts server/controls.test.ts",
     "dev:scenarios": "tsx server/devScenarios.ts",
+    "seed:admin": "tsx server/seedAdmin.ts",
     "test:e2e": "playwright test",
     "test:developer": "playwright test --config e2e/developer-preview.config.ts",
     "test:staging": "playwright test --config e2e/production-foundation.config.ts",

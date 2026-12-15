@@ -731,3 +731,47 @@ model SupportMessage {
   body      String        @db.VarChar(3000)
   createdAt DateTime      @default(now())
 }
+
+// ---------- Contact & user tools ----------
+enum ContactStatus {
+  new
+  read
+  archived
+}
+
+model ContactEntry {
+  id        String        @id @default(uuid())
+  name      String        @db.VarChar(100)
+  email     String        @db.VarChar(254)
+  subject   String        @db.VarChar(150)
+  message   String        @db.VarChar(3000)
+  status    ContactStatus @default(new)
+  ipAddress String        @default("") @db.VarChar(45)
+  userAgent String        @default("") @db.VarChar(300)
+  createdAt DateTime      @default(now())
+
+  @@index([status, createdAt])
+  @@index([ipAddress, createdAt])
+}
+
+model PasswordResetToken {
+  tokenHash String    @id @db.Char(64)
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model ImpersonationLog {
+  id        String    @id @default(uuid())
+  adminId   String
+  targetId  String
+  tokenHash String    @unique @db.Char(64)
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  expiresAt DateTime
+
+  @@index([adminId, startedAt])
+}

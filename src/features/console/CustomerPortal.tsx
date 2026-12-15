@@ -13,6 +13,7 @@ import {
   consoleApi, errorText, formatDate, formatMoney, isStatus, newKey, paymentMethodLabel, platformApi, retailStatusLabel,
   type Address, type AddressInput, type CustomerOverview, type Me, type RetailOrder, type RetailQuote, type RetailStatus, type ShopProduct,
 } from './api';
+import { clearImpersonationToken, setImpersonationToken } from '../../services/foundationApi';
 import { WorkspaceSwitcher } from './AdminConsole';
 import { PortalShell } from './PortalShell';
 import { NotificationsPage, SupportPage } from './engagement';
@@ -542,6 +543,68 @@ function Gate({ path }: { path: string }) {
   return <Portal path={path} me={data[0]} overview={data[1]} refresh={reload} />;
 }
 
+function ImpersonationBanner({ name, email, onEnd }: { name: string; email: string; onEnd: () => void }) {
+  return (
+    <div role="alert" className="sticky top-0 z-50 flex items-center justify-between gap-4 bg-[#1D472D] px-4 py-2.5 text-sm text-white">
+      <span className="flex items-center gap-2">
+        <span className="rounded bg-white/20 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide">Admin session</span>
+        Viewing as <strong>{name}</strong> ({email})
+      </span>
+      <button onClick={onEnd} className="shrink-0 rounded-lg bg-white/10 px-3 py-1 text-xs font-semibold hover:bg-white/20">
+        End session
+      </button>
+    </div>
+  );
+}
+
+function useImpersonation() {
+  const params = new URLSearchParams(window.location.search);
+  const tokenParam = params.get('impersonate');
+  const [state, setState] = useState<{ active: boolean; name: string; email: string; token: string } | null>(null);
+  const [checked, setChecked] = useState(!tokenParam);
+
+  useEffect(() => {
+    if (!tokenParam) return;
+    void platformApi.validateImpersonation(tokenParam).then(result => {
+      setImpersonationToken(tokenParam);
+      setState({ active: true, name: result.targetName, email: result.targetEmail, token: tokenParam });
+      const url = new URL(window.location.href);
+      url.searchParams.delete('impersonate');
+      window.history.replaceState(null, '', url.toString());
+    }).catch(() => {
+      clearImpersonationToken();
+    }).finally(() => setChecked(true));
+  }, [tokenParam]);
+
+  async function end() {
+    if (state) {
+      try { await platformApi.endImpersonation(state.token); } catch {}
+      clearImpersonationToken();
+    }
+    setState(null);
+    window.location.href = '/admin/user-management';
+  }
+
+  return { state, checked, end };
+}
+
+function ImpersonationGate({ path }: { path: string }) {
+  const { state, checked, end } = useImpersonation();
+  if (!checked) return <div className="mx-auto max-w-xl p-8"><Loading label="Validating session…" rows={2} /></div>;
+  return (
+    <>
+      {state?.active && <ImpersonationBanner name={state.name} email={state.email} onEnd={() => void end()} />}
+      <Gate path={path} />
+    </>
+  );
+}
+
 export function CustomerPortal({ path }: { path: string }) {
-  return <NoticeProvider><Gate path={path} /></NoticeProvider>;
+  const params = new URLSearchParams(window.location.search);
+  const hasImpersonate = !!params.get('impersonate');
+  return (
+    <NoticeProvider>
+      {hasImpersonate ? <ImpersonationGate path={path} /> : <Gate path={path} />}
+    </NoticeProvider>
+  );
 }

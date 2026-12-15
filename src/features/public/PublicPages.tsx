@@ -32,9 +32,11 @@ import {
   validateContactForm,
   validateDistributorApplication,
 } from '../../utils/validation';
+import { submitContact } from '../console/api';
 
 declare const __NF_DEMO__: boolean;
 declare const __NF_INSPECTOR__: boolean;
+declare const __NF_CONNECTED__: boolean;
 
 function isLocalPreview(simulation: boolean) {
   return __NF_DEMO__ || (__NF_INSPECTOR__ && simulation);
@@ -142,23 +144,41 @@ export function AboutPage() {
 
 // SC-003 Contact
 export function ContactPage() {
-  const { submitSupportTicket, isBusy, lastError, clearError, simulation } = useAppState();
+  const { submitSupportTicket, isBusy: simBusy, lastError: simError, clearError: simClearError, simulation } = useAppState();
   const preview = isLocalPreview(simulation);
+  const connected = __NF_CONNECTED__;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [connBusy, setConnBusy] = useState(false);
+  const [connError, setConnError] = useState<string | null>(null);
+  const isBusy = preview ? simBusy : connBusy;
+  const lastError = preview ? simError : connError;
+  function clearError() { if (preview) simClearError(); else setConnError(null); }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = validateContactForm({ name, email, subject, message });
     setErrors(res.errors);
     if (!res.valid) return;
-    const ticket = await submitSupportTicket(name, 'customer', subject, 'Public Enquiry', message);
-    if (!ticket) return;
-    setSubmittedRef(ticket.reference);
+    if (preview) {
+      const ticket = await submitSupportTicket(name, 'customer', subject, 'Public Enquiry', message);
+      if (!ticket) return;
+      setSubmittedRef(ticket.reference);
+    } else {
+      setConnBusy(true);
+      setConnError(null);
+      try {
+        await submitContact({ name, email, subject, message, trap: '' });
+        setSubmittedRef('sent');
+      } catch {
+        setConnError('Something went wrong. Please try again or email us directly.');
+        return;
+      } finally { setConnBusy(false); }
+    }
     setName('');
     setEmail('');
     setSubject('');
@@ -178,6 +198,8 @@ export function ContactPage() {
           <p className="mt-6 max-w-2xl text-sm leading-7 text-[#DDE5D5]">
             {preview
               ? 'Developer preview only: enquiries are recorded locally in this browser and are not sent to staff, a CRM or an email service.'
+              : connected
+              ? 'Use the form to send us a message directly — we reply within one business day. For urgent matters, call or email using the details on this page.'
               : 'For product or distributor questions, use the direct phone and email details below. Website enquiries are not connected, and no message will be sent or stored.'}
           </p>
         </div>
@@ -201,13 +223,15 @@ export function ContactPage() {
               <p className="mt-3 text-sm leading-7 text-[#5A6258]">
                 {preview
                   ? 'Phone, email and CRM handoff are not connected to this local development experience.'
+                  : connected
+                  ? 'We aim to respond within one business day. For urgent matters, call directly.'
                   : 'Response hours and CRM handoff are not confirmed. For a direct enquiry, call or email using the contact details above.'}
               </p>
             </div>
           </aside>
 
           <div>
-          {!preview ? (
+          {!preview && !connected ? (
             <div role="status" className="rounded-2xl border border-[#E4E5DC] bg-white p-6 sm:p-8">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6F734B]">Online enquiries</p>
               <h2 className="mt-2 font-editorial text-2xl font-semibold text-[#1D472D]">Contact us directly</h2>
@@ -228,8 +252,9 @@ export function ContactPage() {
                 <h2 className="font-editorial text-xl font-semibold">Enquiry Logged</h2>
               </div>
               <p className="text-sm text-[#1D472D]">
-                Reference: <strong className="font-mono">{submittedRef}</strong>. Your enquiry has
-                been added to the local support queue for staff review.
+                {preview
+                  ? <>Reference: <strong className="font-mono">{submittedRef}</strong>. Your enquiry has been added to the local support queue for staff review.</>
+                  : 'Your message has been sent. A member of the Nature Field team will be in touch within one business day.'}
               </p>
               <Button size="sm" variant="outline" onClick={() => setSubmittedRef(null)}>
                 Send Another Enquiry

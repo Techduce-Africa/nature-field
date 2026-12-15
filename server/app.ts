@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import express, { type Request } from 'express';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { z } from 'zod';
 import { commerceRoutes } from './commerce';
+import { contactRoutes } from './contact';
 import { contentRoutes } from './content';
 import { engagementRoutes } from './engagement';
 import { networkRoutes } from './network';
@@ -10,6 +11,7 @@ import { retailRoutes } from './retail';
 import { settingsRoutes } from './settings';
 import { staffRoutes } from './staff';
 import { kycRoutes } from './kyc';
+import { usersRoutes } from './users';
 import { checkFoundationSchema, postgresVersion, type Database } from './db';
 import { listDrafts, saveDraft } from './drafts';
 import { ApiError, recordAudit, wrap, type ApiContext } from './http';
@@ -41,10 +43,30 @@ export function createFoundationApp(db: Database, origin: string, secret: string
   const authHandler = toNodeHandler(auth);
   app.post([`${authPath}/sign-in/email`, `${authPath}/sign-out`], wrap((req, res) => authHandler(req, res)));
   router.use(['/admin/content', '/admin/products', '/admin/wholesale/tiers'], express.json({ limit: '1mb' }));
-  router.use(['/support', '/admin/support', '/distributor-applications', '/admin/retail/settings', '/admin/settings/business-profile', '/admin/settings/sections'], express.json({ limit: '32kb' }));
+  router.use(['/support', '/admin/support', '/distributor-applications', '/admin/retail/settings',
+    '/admin/settings/business-profile', '/admin/settings/sections', '/contact', '/auth-ext/reset-password',
+    '/admin/enquiries', '/admin/users', '/admin/impersonation'], express.json({ limit: '32kb' }));
   router.use(express.json({ limit: '4kb' }));
 
   async function sessionUser(req: Request) {
+    // Impersonation: admin opens the customer/distributor portal as a specific user.
+    const impersonateToken = req.headers['x-impersonate-token'];
+    if (typeof impersonateToken === 'string' && impersonateToken) {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.');
+      const adminAccess = await db.staffAccess.findUnique({ where: { userId: session.user.id } });
+      if (!adminAccess || adminAccess.role !== 'admin' || adminAccess.status !== 'active') {
+        throw new ApiError(403, 'ACCESS_DENIED', 'Admin role required for impersonation.');
+      }
+      const tokenHash = createHash('sha256').update(impersonateToken).digest('hex');
+      const log = await db.impersonationLog.findUnique({ where: { tokenHash } });
+      if (!log || log.endedAt || log.expiresAt <= new Date() || log.adminId !== session.user.id) {
+        throw new ApiError(401, 'IMPERSONATION_EXPIRED', 'This impersonation session has ended or expired.');
+      }
+      const target = await db.user.findUnique({ where: { id: log.targetId } });
+      if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Target account not found.');
+      return target;
+    }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
     if (!session) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.');
     return session.user;
@@ -178,6 +200,8 @@ export function createFoundationApp(db: Database, origin: string, secret: string
     res.json({ workspace: target });
   }));
 
+  contactRoutes(router, db, ctx);
+  usersRoutes(router, db, ctx, auth);
   contentRoutes(router, db, ctx, storage);
   commerceRoutes(router, db, ctx, auth);
   retailRoutes(router, db, ctx, auth);
