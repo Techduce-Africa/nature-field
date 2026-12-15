@@ -491,7 +491,7 @@ function RouteView() {
       </div>
     );
   }
-  if (__NF_CONNECTED__ && adminConsolePaths.includes(cleanPath)) return <AdminConsole path={cleanPath} />;
+  if (adminConsolePaths.includes(cleanPath)) return <AdminConsole path={cleanPath} />;
 
   const adminRouteMap: Record<string, () => React.ReactNode> = {
     '/admin': () => <AdminDashboardPage />,

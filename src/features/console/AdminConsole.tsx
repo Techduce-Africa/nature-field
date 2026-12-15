@@ -3,12 +3,12 @@ import {
   Activity, BarChart3, Boxes, ChevronDown, ClipboardList, FileText, Image as ImageIcon, LayoutDashboard, LogOut, Menu,
   Package, Settings2, ShieldCheck, Store, Truck, Users, X,
 } from 'lucide-react';
-import { useRouter } from '../../app/router';
+import { isDeveloperPreview, useRouter } from '../../app/router';
 import { BrandMark } from '../../components/BrandMark';
 import { Button } from '../../components/ui';
 import { consoleApi, errorText, type Me, type Workspace } from './api';
 import { ErrorPanel, Loading, NoticeProvider, useLoad, useNotice } from './kit';
-import { isStaffRole, roleLabels, type Permission } from '../../services/staffPermissions';
+import { isStaffRole, permissions as allPermissions, roleLabels, type Permission } from '../../services/staffPermissions';
 
 const OverviewPage = lazy(() => import('./admin/Overview').then(m => ({ default: m.OverviewPage })));
 const ReportsPage = lazy(() => import('./admin/Overview').then(m => ({ default: m.ReportsPage })));
@@ -224,9 +224,12 @@ function Shell({ state, path }: { state: ConsoleState; path: string }) {
   );
 }
 
+const devMe: Me = { email: 'dev-admin@example.test', name: 'Developer Admin', workspaces: [{ id: 'admin', label: 'Administration', role: 'admin', path: '/admin', permissions: [...allPermissions] }] };
+
 export function AdminConsole({ path }: { path: string }) {
   const { navigate } = useRouter();
-  const { data: me, error, loading, reload } = useLoad(() => consoleApi.me(), []);
+  const sim = isDeveloperPreview(window.location.search);
+  const { data: me, error, loading, reload } = useLoad(() => sim ? Promise.resolve(devMe) : consoleApi.me(), [sim]);
   const state = useMemo<ConsoleState | null>(() => {
     const admin = me?.workspaces.find(w => w.id === 'admin');
     if (!me || !admin) return null;
