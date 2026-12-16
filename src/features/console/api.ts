@@ -249,10 +249,10 @@ export type PaymentState = 'awaiting' | 'paid' | 'failed' | 'refunded';
 export const retailStatusLabel: Record<RetailStatus, string> = {
   pending_payment: 'Awaiting payment', paid: 'Paid', processing: 'Being prepared', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled',
 };
-export const paymentMethodLabel: Record<string, string> = { bank_transfer: 'Bank transfer', pay_on_delivery: 'Pay on delivery' };
+export const paymentMethodLabel: Record<string, string> = { bank_transfer: 'Bank transfer', pay_on_delivery: 'Pay on delivery', whatsapp: 'WhatsApp' };
 export interface ShopVariant { id: string; sku: string; name: string; retailPriceMinor: number | null; availability: StockState; available: number }
 export interface ShopProduct { id: string; name: string; slug: string; description: string; category: string; images: ProductImage[]; variants: ShopVariant[] }
-export interface ShopSettings { enabled: boolean; currency: string; paymentMethods: { id: string; label: string }[]; flatShippingMinor: number | null; freeShippingFromMinor: number | null }
+export interface ShopSettings { enabled: boolean; currency: string; paymentMethods: { id: string; label: string }[]; flatShippingMinor: number | null; freeShippingFromMinor: number | null; checkoutMode?: string; whatsappNumber?: string; whatsappTemplate?: string }
 export interface Address {
   id: string; label: string; recipient: string; phone: string; line1: string; line2: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean;
 }
@@ -289,8 +289,11 @@ export interface Ticket {
 export interface TicketDetail extends Ticket { messages: { id: string; fromStaff: boolean; body: string; createdAt: string }[] }
 export interface RetailSettings {
   enabled: boolean; currency: string; flatShippingMinor: number | null; freeShippingFromMinor: number | null; bankTransferEnabled: boolean;
-  bankTransferDetails: string; payOnDeliveryEnabled: boolean; version: number; updatedAt: string;
+  bankTransferDetails: string; payOnDeliveryEnabled: boolean;
+  checkoutMode: string; whatsappNumber: string; whatsappEnabled: boolean; whatsappTemplate: string; whatsappConfirmedAt: string | null;
+  version: number; updatedAt: string;
 }
+export interface PaymentProof { id: string; bankName: string; note: string; verifiedAt: string; hasReceipt: boolean; receiptDataUrl: string | null }
 export interface CustomerSummary { id: string; email: string; displayName: string; phone: string; active: boolean; joinedAt: string; orderCount: number; orderValueMinor: number; lastOrderAt: string | null }
 export interface CustomerDetail { id: string; email: string; displayName: string; phone: string; active: boolean; joinedAt: string; addresses: Address[]; orders: RetailOrder[]; tickets: Ticket[] }
 export type LedgerType = 'cashback' | 'referral' | 'adjustment' | 'payout';
@@ -373,13 +376,15 @@ export const platformApi = {
   earnings: () => get<Earnings>('/distributor/earnings'),
   // Staff
   retailSettings: () => get<{ settings: RetailSettings }>('/admin/retail/settings'),
-  saveRetailSettings: (data: Omit<RetailSettings, 'currency' | 'version' | 'updatedAt'>) => send<{ settings: RetailSettings }>('/admin/retail/settings', 'PUT', data),
+  saveRetailSettings: (data: Omit<RetailSettings, 'currency' | 'version' | 'updatedAt' | 'whatsappConfirmedAt'>) => send<{ settings: RetailSettings }>('/admin/retail/settings', 'PUT', data),
   retailOrders: (p: { q?: string; status?: string }) => get<{ orders: RetailOrder[] }>(`/admin/retail/orders${qs(p)}`),
-  retailOrder: (id: string) => get<{ order: RetailOrder & { lines: RetailOrderLine[] }; movements: Movement[]; payments: PaymentRecord[]; next: RetailStatus[] }>(`/admin/retail/orders/${id}`),
+  retailOrder: (id: string) => get<{ order: RetailOrder & { lines: RetailOrderLine[] }; movements: Movement[]; payments: PaymentRecord[]; next: RetailStatus[]; proof: PaymentProof | null }>(`/admin/retail/orders/${id}`),
   transitionRetailOrder: (id: string, data: { to: 'processing' | 'shipped' | 'delivered' | 'cancelled'; note: string; trackingNumber?: string }) =>
     send<{ order: RetailOrder }>(`/admin/retail/orders/${id}/transition`, 'POST', data),
   recordRetailPayment: (id: string, data: { status: 'paid' | 'refunded'; providerRef: string; note: string }) =>
     send<{ order: RetailOrder }>(`/admin/retail/orders/${id}/payment`, 'POST', data),
+  verifyWhatsAppPayment: (id: string, data: { bankName: string; note?: string; receiptMime?: string; receiptData?: string }) =>
+    send<{ order: RetailOrder }>(`/admin/retail/orders/${id}/whatsapp-payment`, 'POST', data),
   customers: (q?: string) => get<{ customers: CustomerSummary[] }>(`/admin/customers${qs({ q })}`),
   customer: (id: string) => get<{ customer: CustomerDetail }>(`/admin/customers/${id}`),
   setCustomerActive: (id: string, active: boolean) => send(`/admin/customers/${id}`, 'PATCH', { active }),

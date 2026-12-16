@@ -419,17 +419,22 @@ model OutboxEvent {
 
 // ---------- Retail commerce ----------
 model RetailSettings {
-  id                    Int      @id @default(1)
-  enabled               Boolean  @default(false)
-  currency              String   @default("NGN") @db.Char(3)
+  id                    Int       @id @default(1)
+  enabled               Boolean   @default(false)
+  currency              String    @default("NGN") @db.Char(3)
   // Null means shipping charges have not been configured by the business.
   flatShippingMinor     Int?
   freeShippingFromMinor Int?
-  bankTransferEnabled   Boolean  @default(false)
-  bankTransferDetails   String   @default("") @db.VarChar(1000)
-  payOnDeliveryEnabled  Boolean  @default(false)
-  version               Int      @default(1)
-  updatedAt             DateTime @updatedAt
+  bankTransferEnabled   Boolean   @default(false)
+  bankTransferDetails   String    @default("") @db.VarChar(1000)
+  payOnDeliveryEnabled  Boolean   @default(false)
+  checkoutMode          String    @default("gateway") @db.VarChar(10)
+  whatsappNumber        String    @default("") @db.VarChar(30)
+  whatsappEnabled       Boolean   @default(false)
+  whatsappConfirmedAt   DateTime?
+  whatsappTemplate      String    @default("") @db.VarChar(2000)
+  version               Int       @default(1)
+  updatedAt             DateTime  @updatedAt
   updatedById           String?
 }
 
@@ -502,6 +507,7 @@ model RetailOrder {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   lines           RetailOrderLine[]
+  proof           PaymentProof?
 
   @@unique([customerId, requestKey])
   @@index([status, createdAt])
@@ -519,6 +525,18 @@ model RetailOrderLine {
   quantity       Int
   unitPriceMinor Int
   lineTotalMinor Int
+}
+
+model PaymentProof {
+  id           String      @id @default(uuid())
+  orderId      String      @unique
+  order        RetailOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  bankName     String      @db.VarChar(100)
+  note         String      @default("") @db.VarChar(500)
+  receiptMime  String      @default("") @db.VarChar(50)
+  receiptData  Bytes?
+  verifiedById String
+  verifiedAt   DateTime    @default(now())
 }
 
 // Payments for retail or wholesale orders. Offline methods are recorded by staff; online providers by verified callbacks.

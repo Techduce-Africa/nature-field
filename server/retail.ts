@@ -12,9 +12,19 @@ import { MAX_STORED_INTEGER } from './wholesaleRules';
 
 type Client = Database | Prisma.TransactionClient;
 export type RetailStatus = 'pending_payment' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
-export const paymentMethods = { bank_transfer: 'Bank transfer', pay_on_delivery: 'Pay on delivery' } as const;
+export const paymentMethods = { bank_transfer: 'Bank transfer', pay_on_delivery: 'Pay on delivery', whatsapp: 'WhatsApp' } as const;
 type PaymentMethod = keyof typeof paymentMethods;
 const MAX_LINE_QUANTITY = 1000;
+const MAX_RECEIPT_BYTES = 2 * 1024 * 1024; // 2 MB
+const DEFAULT_WHATSAPP_TEMPLATE = `Hi! I'd like to confirm my Nature Field order 🌿
+
+*Reference:* {reference}
+*Items:*
+{items}
+
+*Total:* {total}
+
+Please confirm receipt. Thank you!`;
 
 const retailTransitions: Record<RetailStatus, RetailStatus[]> = {
   pending_payment: ['paid', 'processing', 'cancelled'],
@@ -45,8 +55,17 @@ async function retailSettings(client: Client) {
   return client.retailSettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
 }
 
-function enabledMethods(s: { bankTransferEnabled: boolean; payOnDeliveryEnabled: boolean }) {
-  return (Object.keys(paymentMethods) as PaymentMethod[]).filter(m => (m === 'bank_transfer' ? s.bankTransferEnabled : s.payOnDeliveryEnabled));
+function enabledMethods(s: { bankTransferEnabled: boolean; payOnDeliveryEnabled: boolean; checkoutMode: string; whatsappEnabled: boolean }) {
+  const mode = s.checkoutMode || 'gateway';
+  const methods: PaymentMethod[] = [];
+  if (mode === 'gateway' || mode === 'hybrid') {
+    if (s.bankTransferEnabled) methods.push('bank_transfer');
+    if (s.payOnDeliveryEnabled) methods.push('pay_on_delivery');
+  }
+  if ((mode === 'whatsapp' || mode === 'hybrid') && s.whatsappEnabled) {
+    methods.push('whatsapp');
+  }
+  return methods;
 }
 
 export async function retailQuote(client: Client, customerId: string, deliveryState: string | null = null) {
@@ -131,8 +150,15 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
   // ---------- Public storefront ----------
   router.get('/shop/settings', wrap(async (_req, res) => {
     const s = await retailSettings(db);
-    res.json({ enabled: s.enabled, currency: s.currency, paymentMethods: enabledMethods(s).map(id => ({ id, label: paymentMethods[id] })),
-      flatShippingMinor: s.flatShippingMinor, freeShippingFromMinor: s.freeShippingFromMinor });
+    const methods = enabledMethods(s);
+    res.json({
+      enabled: s.enabled, currency: s.currency,
+      paymentMethods: methods.map(id => ({ id, label: paymentMethods[id] })),
+      flatShippingMinor: s.flatShippingMinor, freeShippingFromMinor: s.freeShippingFromMinor,
+      checkoutMode: s.checkoutMode,
+      whatsappNumber: methods.includes('whatsapp') ? s.whatsappNumber : '',
+      whatsappTemplate: methods.includes('whatsapp') ? (s.whatsappTemplate || DEFAULT_WHATSAPP_TEMPLATE) : '',
+    });
   }));
   router.get('/shop/products/:slug', wrap(async (req, res) => {
     const slug = String(req.params.slug ?? '').slice(0, 120);
@@ -243,7 +269,7 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     const c = await ctx.customer(req);
     const key = z.string().regex(/^[a-zA-Z0-9_-]{16,80}$/).safeParse(req.get('Idempotency-Key'));
     if (!key.success) throw new ApiError(400, 'INVALID_REQUEST_KEY', 'A valid request key is required.');
-    const input = parse(z.strictObject({ addressId: z.string().uuid(), paymentMethod: z.enum(['bank_transfer', 'pay_on_delivery']), note: z.string().trim().max(500) }),
+    const input = parse(z.strictObject({ addressId: z.string().uuid(), paymentMethod: z.enum(['bank_transfer', 'pay_on_delivery', 'whatsapp']), note: z.string().trim().max(500) }),
       req.body, 'INVALID_ORDER');
     const existing = await db.retailOrder.findUnique({ where: { customerId_requestKey: { customerId: c.id, requestKey: key.data } }, select: orderSelect });
     if (existing) return res.json({ order: existing, replayed: true });
@@ -275,9 +301,12 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
       await tx.payment.create({ data: { orderType: 'retail', orderId: created.id, orderRef: reference, method: input.paymentMethod,
         amountMinor: quote.totalMinor, currency: quote.currency, status: 'awaiting' } });
       await tx.retailCartItem.deleteMany({ where: { customerId: c.id } });
-      await notify(tx, c.id, { kind: 'order', title: `Order ${reference} received`,
-        body: input.paymentMethod === 'bank_transfer' ? 'Complete your bank transfer using the details on the order page.' : 'We will prepare your order for delivery.',
-        link: `/account/orders/${created.id}` });
+      const orderBody = input.paymentMethod === 'bank_transfer'
+        ? 'Complete your bank transfer using the details on the order page.'
+        : input.paymentMethod === 'whatsapp'
+          ? 'Open WhatsApp to confirm your order and arrange payment with our team.'
+          : 'We will prepare your order for delivery.';
+      await notify(tx, c.id, { kind: 'order', title: `Order ${reference} received`, body: orderBody, link: `/account/orders/${created.id}` });
       await notifyAdmins(tx, { kind: 'retail_order', title: `New retail order ${reference}`, body: `${c.displayName} · ${quote.totalItems} items`, link: `/admin/retail-orders` });
       return created;
     }, { isolationLevel: 'Serializable' }).catch(async error => {
@@ -324,8 +353,8 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
       if (!locked) throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
       guard?.(locked);
       if (!retailTransitions[locked.status].includes(to)) throw new ApiError(409, 'INVALID_TRANSITION', `A ${statusText[locked.status].toLowerCase()} order cannot move to ${statusText[to].toLowerCase()}.`);
-      if (to === 'processing' && locked.status === 'pending_payment' && locked.paymentMethod !== 'pay_on_delivery') {
-        throw new ApiError(409, 'PAYMENT_REQUIRED', 'Record the payment before preparing a bank-transfer order.');
+      if (to === 'processing' && locked.status === 'pending_payment' && locked.paymentMethod !== 'pay_on_delivery' && locked.paymentStatus !== 'paid') {
+        throw new ApiError(409, 'PAYMENT_REQUIRED', 'Record the payment before preparing this order.');
       }
       if (to === 'delivered' && locked.paymentStatus !== 'paid') throw new ApiError(409, 'PAYMENT_REQUIRED', 'Record the received payment before marking delivery complete.');
       const lines = await tx.retailOrderLine.findMany({ where: { orderId } });
@@ -362,15 +391,80 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     const input = parse(z.strictObject({
       enabled: z.boolean(), flatShippingMinor: optionalMoney, freeShippingFromMinor: optionalMoney,
       bankTransferEnabled: z.boolean(), bankTransferDetails: z.string().trim().max(1000), payOnDeliveryEnabled: z.boolean(),
+      checkoutMode: z.enum(['gateway', 'whatsapp', 'hybrid']).optional(),
+      whatsappNumber: z.string().trim().max(30).optional(),
+      whatsappEnabled: z.boolean().optional(),
+      whatsappTemplate: z.string().trim().max(2000).optional(),
     }), req.body, 'INVALID_SETTINGS');
     if (input.bankTransferEnabled && !input.bankTransferDetails) throw new ApiError(400, 'INVALID_SETTINGS', 'Add the bank account details customers should pay into.');
+    if (input.whatsappEnabled && !input.whatsappNumber) throw new ApiError(400, 'INVALID_SETTINGS', 'Add the WhatsApp business number before enabling WhatsApp checkout.');
     const settings = await db.$transaction(async tx => {
       const current = await retailSettings(tx);
-      const saved = await tx.retailSettings.update({ where: { id: 1 }, data: { ...input, version: current.version + 1, updatedById: actor.id } });
+      const { whatsappNumber, whatsappEnabled, ...rest } = input;
+      const numberChanged = whatsappNumber !== undefined && whatsappNumber !== current.whatsappNumber;
+      const saved = await tx.retailSettings.update({ where: { id: 1 }, data: {
+        ...rest,
+        ...(whatsappNumber !== undefined ? { whatsappNumber } : {}),
+        ...(whatsappEnabled !== undefined ? { whatsappEnabled } : {}),
+        ...(numberChanged ? { whatsappConfirmedAt: new Date() } : {}),
+        version: current.version + 1, updatedById: actor.id,
+      } });
       await recordAudit(tx, actor.id, 'retail.settings.updated', 'retail-settings', res.locals.correlationId);
       return saved;
     });
     res.json({ settings });
+  }));
+  // Verify a WhatsApp order payment with optional receipt upload
+  router.post('/admin/retail/orders/:id/whatsapp-payment', wrap(async (req, res) => {
+    const actor = await ctx.staff(req, 'payments.manage');
+    const input = parse(z.strictObject({
+      bankName: z.string().trim().min(1).max(100),
+      note: z.string().trim().max(500).optional(),
+      receiptMime: z.string().trim().max(50).optional(),
+      receiptData: z.string().max(Math.ceil(MAX_RECEIPT_BYTES * 4 / 3) + 10).optional(),
+    }), req.body, 'INVALID_PAYMENT');
+    const id = idParam(req);
+    const actorUser = await db.user.findUnique({ where: { id: actor.id }, select: { name: true } });
+    const actorName = actorUser?.name ?? 'Staff';
+    const order = await db.$transaction(async tx => {
+      const [locked] = await tx.$queryRaw<{ status: RetailStatus; paymentStatus: string; reference: string; customerId: string; totalMinor: number; currency: string; paymentMethod: string }[]>`
+        SELECT status::text AS status, "paymentStatus"::text AS "paymentStatus", reference, "customerId", "totalMinor", currency, "paymentMethod" FROM "RetailOrder" WHERE id = ${id} FOR UPDATE`;
+      if (!locked) throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
+      if (locked.paymentMethod !== 'whatsapp') throw new ApiError(409, 'INVALID_PAYMENT', 'This route is only for WhatsApp orders.');
+      if (locked.paymentStatus !== 'awaiting' || locked.status === 'cancelled') throw new ApiError(409, 'INVALID_PAYMENT', 'This order is not awaiting payment.');
+      let receiptBuf: Uint8Array<ArrayBuffer> | null = null;
+      if (input.receiptData) {
+        const rawBuf = Buffer.from(input.receiptData, 'base64');
+        if (rawBuf.length > MAX_RECEIPT_BYTES) throw new ApiError(413, 'FILE_TOO_LARGE', 'Receipt must be under 2 MB.');
+        receiptBuf = rawBuf as unknown as Uint8Array<ArrayBuffer>;
+      }
+      const auditSuffix = `\n\nVerified by ${actorName} · ${input.bankName} · ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Lagos', hour12: false })} WAT`;
+      const proofNote = (input.note ?? '') + auditSuffix;
+      await tx.paymentProof.upsert({
+        where: { orderId: id },
+        create: { orderId: id, bankName: input.bankName, note: proofNote, receiptMime: input.receiptMime ?? '', receiptData: receiptBuf ?? undefined, verifiedById: actor.id },
+        update: { bankName: input.bankName, note: proofNote, receiptMime: input.receiptMime ?? '', receiptData: receiptBuf ?? undefined, verifiedById: actor.id, verifiedAt: new Date() },
+      });
+      await tx.payment.updateMany({ where: { orderType: 'retail', orderId: id, status: 'awaiting' }, data: { status: 'failed', note: 'Superseded by WhatsApp payment verification' } });
+      await tx.payment.create({ data: { orderType: 'retail', orderId: id, orderRef: locked.reference, method: 'whatsapp',
+        amountMinor: locked.totalMinor, currency: locked.currency, status: 'paid',
+        note: `${input.bankName}${input.note ? ` · ${input.note}` : ''}`, recordedById: actor.id } });
+      const updated = await tx.retailOrder.update({ where: { id }, data: { paymentStatus: 'paid', status: 'paid', staffNote: `Payment verified via WhatsApp · ${input.bankName}` }, select: orderSelect });
+      await notify(tx, locked.customerId, { kind: 'payment', title: `Payment received for ${locked.reference}`, link: `/account/orders/${id}` });
+      await recordAudit(tx, actor.id, 'retail.payment.whatsapp_verified', id, res.locals.correlationId);
+      return updated;
+    });
+    res.json({ order });
+  }));
+  // Serve the receipt image for a WhatsApp payment proof
+  router.get('/admin/retail/orders/:id/receipt', wrap(async (req, res) => {
+    await ctx.staff(req);
+    const id = idParam(req);
+    const proof = await db.paymentProof.findUnique({ where: { orderId: id }, select: { receiptMime: true, receiptData: true } });
+    if (!proof?.receiptData || !proof.receiptMime) throw new ApiError(404, 'NOT_FOUND', 'No receipt for this order.');
+    res.setHeader('Content-Type', proof.receiptMime);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(proof.receiptData);
   }));
   router.get('/admin/retail/orders', wrap(async (req, res) => {
     await ctx.staff(req);
@@ -386,11 +480,19 @@ export function retailRoutes(router: Router, db: Database, ctx: ApiContext, auth
     const id = idParam(req);
     const order = await db.retailOrder.findUnique({ where: { id }, select: { ...orderSelect, lines: true, customer: { select: { displayName: true, phone: true, user: { select: { email: true } } } } } });
     if (!order) throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
-    const [movements, payments] = await Promise.all([
+    const [movements, payments, rawProof] = await Promise.all([
       db.stockMovement.findMany({ where: { reference: order.reference }, orderBy: { createdAt: 'asc' } }),
       db.payment.findMany({ where: { orderType: 'retail', orderId: id }, orderBy: { createdAt: 'asc' } }),
+      db.paymentProof.findUnique({ where: { orderId: id } }),
     ]);
-    res.json({ order, movements, payments, next: retailTransitions[order.status as RetailStatus] });
+    const proof = rawProof ? {
+      id: rawProof.id, bankName: rawProof.bankName, note: rawProof.note, verifiedAt: rawProof.verifiedAt,
+      hasReceipt: !!(rawProof.receiptData && rawProof.receiptMime),
+      receiptDataUrl: rawProof.receiptData && rawProof.receiptMime
+        ? `data:${rawProof.receiptMime};base64,${Buffer.from(rawProof.receiptData).toString('base64')}`
+        : null,
+    } : null;
+    res.json({ order, movements, payments, next: retailTransitions[order.status as RetailStatus], proof });
   }));
   router.post('/admin/retail/orders/:id/transition', wrap(async (req, res) => {
     const actor = await ctx.staff(req, 'orders.manage');

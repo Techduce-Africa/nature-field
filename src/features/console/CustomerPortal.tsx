@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowRight, Bell, Check, ClipboardList, CreditCard, Home, LayoutDashboard, LifeBuoy, LogOut, MapPin, Menu, Minus, Package, Plus, Search,
+  ArrowRight, Bell, Check, ClipboardList, CreditCard, Home, LayoutDashboard, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Minus, Package, Plus, Search,
   ShoppingBag, ShoppingCart, Trash2, Truck, User, X,
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
@@ -222,10 +222,19 @@ function PublicStore({ slug, category }: { slug?: string; category?: string }) {
   return slug ? <ProductDetailPage slug={slug} connected={connected} /> : <ShopCataloguePage initialCategory={initialCategory} connected={connected} />;
 }
 
+function renderWhatsAppMessage(template: string, params: { reference: string; items: string; subtotal: string; total: string }) {
+  return template
+    .replace(/\{reference\}/g, params.reference)
+    .replace(/\{items\}/g, params.items)
+    .replace(/\{subtotal\}/g, params.subtotal)
+    .replace(/\{total\}/g, params.total);
+}
+
 function CartPage({ cart }: { cart: Cart }) {
   const { navigate } = useRouter();
   const notice = useNotice();
   const addresses = useLoad(() => platformApi.addresses(), [], signIn);
+  const shopSettings = useLoad(() => platformApi.shopSettings(), [], signIn);
   const [addressId, setAddressId] = useState('');
   const [method, setMethod] = useState('');
   const [note, setNote] = useState('');
@@ -244,12 +253,29 @@ function CartPage({ cart }: { cart: Cart }) {
   const s = addressQuote ?? q;
   useEffect(() => { const list = addresses.data?.addresses ?? []; if (!list.some(a => a.id === addressId)) setAddressId(list.find(a => a.isDefault)?.id ?? list[0]?.id ?? ''); }, [addresses.data, addressId]);
   useEffect(() => { if (q && !q.paymentMethods.some(m => m.id === method)) setMethod(q.paymentMethods[0]?.id ?? ''); }, [q, method]);
+
+  const isWhatsApp = method === 'whatsapp';
+  const waSettings = shopSettings.data;
+
   async function placeOrder() {
     setBusy(true);
     try {
       const { order } = await platformApi.checkout({ addressId, paymentMethod: method, note: note.trim() }, key.current);
       key.current = newKey(); cart.reload();
-      notice('success', `Order ${order.reference} placed.`);
+      if (isWhatsApp && waSettings?.whatsappNumber && waSettings.whatsappTemplate) {
+        const itemLines = (s?.lines ?? []).map(l => `${l.productName} (${l.variantName}) × ${l.quantity}`).join('\n');
+        const msg = renderWhatsAppMessage(waSettings.whatsappTemplate, {
+          reference: order.reference,
+          items: itemLines,
+          subtotal: s ? formatMoney(s.subtotalMinor, s.currency) : '',
+          total: s ? formatMoney(s.totalMinor, s.currency) : '',
+        });
+        const waUrl = `https://wa.me/${waSettings.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        notice('success', `Order ${order.reference} placed. Opening WhatsApp…`);
+      } else {
+        notice('success', `Order ${order.reference} placed.`);
+      }
       navigate(`/account/orders/${order.id}`);
     } catch (failure) { notice('error', errorText(failure)); cart.reload(); } finally { setBusy(false); }
   }
@@ -289,7 +315,7 @@ function CartPage({ cart }: { cart: Cart }) {
               {q.paymentMethods.length ? <fieldset className="grid gap-3 sm:grid-cols-2"><legend className="sr-only">Payment method</legend>{q.paymentMethods.map(m => (
                 <label key={m.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${method === m.id ? 'border-[#285B3B] bg-[#F1F7EE] ring-2 ring-[#285B3B]/20' : 'border-[#E4E5DC]'}`}>
                   <input type="radio" name="method" checked={method === m.id} onChange={() => setMethod(m.id)} />
-                  <span><span className="block font-semibold">{m.label}</span><span className="text-xs text-[#6F786D]">{m.id === 'bank_transfer' ? 'Bank details are shown after you place the order.' : 'Pay when your order arrives.'}</span></span></label>))}</fieldset>
+                  <span><span className="block font-semibold">{m.label}</span><span className="text-xs text-[#6F786D]">{m.id === 'bank_transfer' ? 'Bank details are shown after you place the order.' : m.id === 'whatsapp' ? 'Chat with our team on WhatsApp to confirm and pay.' : 'Pay when your order arrives.'}</span></span></label>))}</fieldset>
                 : <p className="text-sm text-[#5A6258]">No payment method is available yet.</p>}
               <div className="mt-4"><TextArea label="Delivery note (optional)" maxLength={500} rows={2} value={note} onChange={e => setNote(e.target.value)} /></div>
             </Card>
@@ -303,7 +329,17 @@ function CartPage({ cart }: { cart: Cart }) {
               <div className="flex justify-between border-t border-[#E4E5DC] pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{formatMoney(s.totalMinor, s.currency)}</dd></div>
             </dl>
             {[...s.issues.filter(i => i !== 'Your cart is empty.'), ...(blocked ? ['Resolve the item issues above.'] : [])].map(i => <p key={i} role="alert" className="mt-3 rounded-lg bg-[#FFF8E8] p-2 text-xs text-[#6A4305]">{i}</p>)}
-            <Button className="mt-4 w-full" disabled={busy || !s.canCheckout || !addressId || !method} onClick={() => void placeOrder()}>{busy ? 'Placing order…' : 'Place order'}</Button></>}
+            {isWhatsApp ? (
+              <>
+                <p className="mt-3 text-xs text-[#285B3B]">Your order will be recorded and you'll be redirected to WhatsApp to confirm and arrange payment with our team.</p>
+                <button type="button" disabled={busy || !s.canCheckout || !addressId} onClick={() => void placeOrder()}
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#1ebe59] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                  <MessageCircle aria-hidden className="size-4" />{busy ? 'Placing order…' : 'Complete via WhatsApp'}
+                </button>
+              </>
+            ) : (
+              <Button className="mt-4 w-full" disabled={busy || !s.canCheckout || !addressId || !method} onClick={() => void placeOrder()}>{busy ? 'Placing order…' : 'Place order'}</Button>
+            )}</>}
             <p className="mt-2 text-center text-xs text-[#6F786D]">Stock is reserved for you when the order is placed.</p>
           </Card>
         </div>
