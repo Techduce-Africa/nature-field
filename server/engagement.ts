@@ -172,17 +172,38 @@ export function engagementRoutes(router: Router, db: Database, ctx: ApiContext, 
     ]);
     res.json({ ok: true });
   }));
+  router.get('/distributor/application-status', wrap(async (req, res) => {
+    const d = await ctx.distributor(req);
+    const application = await db.distributorApplication.findFirst({
+      where: { distributorUserId: d.id },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, reference: true, status: true, reviewNote: true, businessName: true, createdAt: true, updatedAt: true,
+        identityStatus: true, businessStatus: true, authorityStatus: true, category: true },
+    });
+    res.json({ application });
+  }));
+
   router.get('/distributor/referrals', wrap(async (req, res) => {
     const d = await ctx.distributor(req);
-    const [access, referrals, config] = await Promise.all([
+    const treeSelect = { userId: true, businessName: true, status: true, createdAt: true, state: true };
+    const [access, level1, config] = await Promise.all([
       db.distributorAccess.findUniqueOrThrow({ where: { userId: d.id }, select: { referralCode: true } }),
-      db.distributorAccess.findMany({ where: { referredById: d.id }, orderBy: { createdAt: 'desc' }, select: { userId: true, businessName: true, status: true, createdAt: true } }),
+      db.distributorAccess.findMany({ where: { referredById: d.id }, orderBy: { createdAt: 'desc' },
+        select: { ...treeSelect, referrals: { orderBy: { createdAt: 'desc' },
+          select: { ...treeSelect, referrals: { orderBy: { createdAt: 'desc' }, select: treeSelect } } } } }),
       db.wholesaleSettings.findUnique({ where: { id: 1 }, select: { referralBasisPoints: true } }),
     ]);
     const pendingApplications = access.referralCode ? await db.distributorApplication.count({ where: { referralCode: access.referralCode, status: 'submitted' } }) : 0;
     const earned = await db.distributorLedgerEntry.groupBy({ by: ['status'], where: { distributorId: d.id, type: 'referral' }, _sum: { amountMinor: true } });
+    type TreeNode = { id: string; businessName: string; status: string; joinedAt: string; state: string; children: TreeNode[] };
+    type AnyNode = { userId: string; businessName: string; status: string; createdAt: Date; state: string; referrals?: AnyNode[] };
+    function toNode(r: AnyNode): TreeNode {
+      return { id: r.userId, businessName: r.businessName, status: r.status, joinedAt: r.createdAt.toISOString(), state: r.state,
+        children: (r.referrals ?? []).map(c => toNode(c)) };
+    }
     res.json({ referralCode: access.referralCode, referralBasisPoints: config?.referralBasisPoints ?? null, pendingApplications,
-      referrals: referrals.map(r => ({ id: r.userId, businessName: r.businessName, status: r.status, joinedAt: r.createdAt })),
+      referrals: level1.map(r => ({ id: r.userId, businessName: r.businessName, status: r.status, joinedAt: r.createdAt })),
+      tree: level1.map(r => toNode(r)),
       earned: Object.fromEntries(earned.map(e => [e.status, e._sum.amountMinor ?? 0])) });
   }));
   router.post('/distributor/referrals/code', wrap(async (req, res) => {

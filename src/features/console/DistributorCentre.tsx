@@ -8,7 +8,7 @@ import {
 } from './api';
 import { WorkspaceSwitcher } from './AdminConsole';
 import { PortalShell } from './PortalShell';
-import { DistributorProfilePage, EarningsPage, ReferralsPage } from './DistributorAccount';
+import { ApplicationTrackerPanel, DistributorProfilePage, EarningsPage, ReferralsPage } from './DistributorAccount';
 import { NotificationsPage, SupportPage } from './engagement';
 import {
   Badge, Card, Confirm, Empty, ErrorPanel, inputClass, Loading, Metric, NoticeProvider, PageHeader, StatusBadge, Table, Tabs, td, TextArea, th, useLoad, useNotice,
@@ -60,6 +60,7 @@ function Overview({ me: initial, cart }: { me: DistributorMe; cart: Cart }) {
     <div className="space-y-6">
       <PageHeader eyebrow="Distributor centre" title={`Welcome, ${me.businessName}`} description={me.tier ? `Wholesale tier: ${me.tier.name}${me.tier.active ? '' : ' (inactive)'}` : 'No wholesale tier assigned yet.'}
         actions={<Button onClick={() => navigate('/distributor/wholesale')}><Store aria-hidden className="size-4" />Order wholesale</Button>} />
+      <ApplicationTrackerPanel />
       {!me.tier && <div className="flex gap-3 rounded-2xl border border-[#EED29A] bg-[#FFF8E8] p-4 text-sm text-[#6A4305]"><AlertTriangle aria-hidden className="size-5 shrink-0" />
         Your account has not been assigned a wholesale tier yet. Contact your Nature Field account manager to start ordering.</div>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

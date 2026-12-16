@@ -56,7 +56,7 @@ export interface Movement {
 }
 export interface Distributor {
   id: string; email: string; businessName: string; status: 'active' | 'suspended'; tier: { id: string; name: string } | null;
-  createdAt: string; orderCount: number; orderValueMinor: number;
+  state: string; createdAt: string; orderCount: number; orderValueMinor: number; lastOrderAt: string | null;
 }
 export interface Offer { variantId: string; packSize: number; minPacks: number; packPriceMinor: number; active: boolean }
 export interface Tier {
@@ -81,7 +81,7 @@ export interface OrderDetail extends Order { lines: OrderLine[]; settingsVersion
 export interface Overview {
   viewer: { email: string; role: string };
   catalogue: { products: number; activeProducts: number; skus: number; stock: Record<StockState, number> };
-  distributors: Partial<Record<'active' | 'suspended', number>>;
+  distributors: Partial<Record<'active' | 'suspended', number>> & { dormant?: number };
   wholesaleOrders: Partial<Record<OrderStatus, { count: number; valueMinor: number }>>;
   content: Partial<Record<ContentStatus, number>>;
   media: { files: number; bytes: number };
@@ -206,7 +206,8 @@ export const consoleApi = {
   movements: (variantId: string) => get<{ movements: Movement[] }>(`/admin/variants/${variantId}/movements`),
   adjustStock: (variantId: string, data: { type: 'receive' | 'adjust' | 'count'; quantity: number; reason: string }) =>
     send<{ movement: Movement }>(`/admin/variants/${variantId}/stock`, 'POST', data),
-  distributors: () => get<{ distributors: Distributor[] }>('/admin/distributors'),
+  distributors: (p?: { state?: string; dormant?: boolean }) => get<{ distributors: Distributor[]; states: string[] }>(`/admin/distributors${qs({ state: p?.state, dormant: p?.dormant ? 'true' : undefined })}`),
+  territoryAnalytics: () => get<{ currency: string; territories: TerritoryRow[] }>('/admin/analytics/territory'),
   createDistributor: (data: { email: string; businessName: string; initialPassword: string; tierId: string | null }) =>
     send<{ id: string }>('/admin/distributors', 'POST', data),
   updateDistributor: (id: string, data: { businessName?: string; status?: 'active' | 'suspended'; tierId?: string | null }) =>
@@ -305,10 +306,20 @@ export interface Earnings {
   currency: string; rates: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }; totals: Record<LedgerStatus, number>;
   paidOut: number; availableBalanceMinor: number; scheduledPayoutMinor: number; fulfilledPurchasesMinor: number; estimatedCashbackMinor: number | null; entries: LedgerEntry[];
 }
+export interface ReferralTreeNode {
+  id: string; businessName: string; status: string; joinedAt: string; state: string; children: ReferralTreeNode[];
+}
 export interface Referrals {
   referralCode: string | null; referralBasisPoints: number | null; pendingApplications: number;
-  referrals: { id: string; businessName: string; status: string; joinedAt: string }[]; earned: Partial<Record<LedgerStatus, number>>;
+  referrals: { id: string; businessName: string; status: string; joinedAt: string }[];
+  tree: ReferralTreeNode[];
+  earned: Partial<Record<LedgerStatus, number>>;
 }
+export interface DistributorApplicationStatus {
+  id: string; reference: string; status: string; reviewNote: string; businessName: string;
+  createdAt: string; updatedAt: string; identityStatus: string; businessStatus: string; authorityStatus: string; category: string;
+}
+export interface TerritoryRow { state: string; orderCount: number; valueMinor: number; units: number; distributorCount: number }
 export interface DistributorProfile { businessName: string; contactName: string; email: string; phone: string; city: string; state: string; createdAt: string; referralCode: string | null; tier: string | null }
 export interface Finance {
   currency: string; rates: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }; entries: LedgerEntry[]; payments: PaymentRecord[];
@@ -373,6 +384,7 @@ export const platformApi = {
   saveDistributorProfile: (data: { contactName: string; phone: string; city: string; state: string }) => send('/distributor/profile', 'PUT', data),
   referrals: () => get<Referrals>('/distributor/referrals'),
   createReferralCode: () => send<{ referralCode: string }>('/distributor/referrals/code', 'POST', {}),
+  distributorApplicationStatus: () => get<{ application: DistributorApplicationStatus | null }>('/distributor/application-status'),
   earnings: () => get<Earnings>('/distributor/earnings'),
   // Staff
   retailSettings: () => get<{ settings: RetailSettings }>('/admin/retail/settings'),

@@ -55,53 +55,81 @@ function NewDistributor({ tiers, onClose, onSaved }: { tiers: Tier[]; onClose: (
 export function DistributorsPage() {
   const notice = useNotice();
   const { canManage } = useConsole();
-  const { data, error, loading, reload } = useLoad(() => Promise.all([consoleApi.distributors(), consoleApi.wholesale()]), []);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'' | 'active' | 'suspended'>('');
+  const [stateFilter, setStateFilter] = useState('');
+  const [dormantOnly, setDormantOnly] = useState(false);
   const [creating, setCreating] = useState(false);
   const [suspend, setSuspend] = useState<Distributor | null>(null);
   const [busy, setBusy] = useState(false);
+  const { data, error, loading, reload } = useLoad(() => Promise.all([consoleApi.distributors(), consoleApi.wholesale()]), []);
+  const dormantCutoff = Date.now() - 60 * 86400000;
   const query = q.trim().toLowerCase();
-  const list = useMemo(() => (data?.[0].distributors ?? []).filter(d => (!status || d.status === status) &&
-    (!query || d.businessName.toLowerCase().includes(query) || d.email.toLowerCase().includes(query))), [data, status, query]);
-  const { sorted, sort, onSort } = useSorted(list, 'name' as 'name' | 'orders' | 'value' | 'joined',
-    (d, k) => k === 'name' ? d.businessName : k === 'orders' ? d.orderCount : k === 'value' ? d.orderValueMinor : Date.parse(d.createdAt));
+  const list = useMemo(() => (data?.[0].distributors ?? []).filter(d =>
+    (!status || d.status === status) &&
+    (!stateFilter || d.state.toLowerCase() === stateFilter.toLowerCase()) &&
+    (!dormantOnly || (d.status === 'active' && (!d.lastOrderAt || Date.parse(d.lastOrderAt) < dormantCutoff))) &&
+    (!query || d.businessName.toLowerCase().includes(query) || d.email.toLowerCase().includes(query))),
+    [data, status, stateFilter, dormantOnly, query, dormantCutoff]);
+  const { sorted, sort, onSort } = useSorted(list, 'name' as 'name' | 'orders' | 'value' | 'joined' | 'lastOrder',
+    (d, k) => k === 'name' ? d.businessName : k === 'orders' ? d.orderCount : k === 'value' ? d.orderValueMinor : k === 'lastOrder' ? (d.lastOrderAt ? Date.parse(d.lastOrderAt) : 0) : Date.parse(d.createdAt));
   const paged = usePaged(sorted, 20);
   const tiers = data?.[1].tiers ?? [];
+  const states = data?.[0].states ?? [];
   async function update(d: Distributor, patch: Parameters<typeof consoleApi.updateDistributor>[1], message: string) {
     setBusy(true);
     try { await consoleApi.updateDistributor(d.id, patch); notice('success', message); reload(); }
     catch (failure) { notice('error', errorText(failure)); } finally { setBusy(false); setSuspend(null); }
   }
+  const dormantCount = (data?.[0].distributors ?? []).filter(d => d.status === 'active' && (!d.lastOrderAt || Date.parse(d.lastOrderAt) < dormantCutoff)).length;
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Commerce" title="Distributors" description="Distributor accounts, wholesale tier assignment and access status."
         actions={<ManageButton onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" />Add distributor</ManageButton>} />
+      {dormantCount > 0 && !dormantOnly && (
+        <button type="button" onClick={() => { setDormantOnly(true); setStatus(''); }}
+          className="flex w-full items-center gap-3 rounded-2xl border border-[#EED29A] bg-[#FFF8E8] p-4 text-left text-sm text-[#6A4305] hover:bg-[#FFF3D0] transition-colors">
+          <AlertTriangle aria-hidden className="size-5 shrink-0 text-[#D49A23]" />
+          <span><strong>{dormantCount} distributor{dormantCount === 1 ? '' : 's'}</strong> {dormantCount === 1 ? 'has' : 'have'} not placed an order in 60 days. Click to view them.</span>
+        </button>
+      )}
       <Card padded={false}>
-        <div className="flex flex-col gap-3 border-b border-[#EEEFE8] p-4 sm:flex-row sm:items-center">
-          <label className="relative flex-1"><span className="sr-only">Search distributors</span><Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8A9186]" />
-            <input className={`${inputClass} pl-9`} placeholder="Search by business or email" value={q} onChange={e => setQ(e.target.value)} /></label>
-          <Tabs label="Status" value={status} onChange={setStatus} items={[{ id: '', label: 'All' }, { id: 'active', label: 'Active' }, { id: 'suspended', label: 'Suspended' }]} />
+        <div className="flex flex-col gap-3 border-b border-[#EEEFE8] p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="relative flex-1"><span className="sr-only">Search distributors</span><Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8A9186]" />
+              <input className={`${inputClass} pl-9`} placeholder="Search by business or email" value={q} onChange={e => setQ(e.target.value)} /></label>
+            {states.length > 0 && <select aria-label="Filter by state" className={`${inputClass} sm:w-44`} value={stateFilter} onChange={e => setStateFilter(e.target.value)}>
+              <option value="">All states</option>{states.map(s => <option key={s} value={s}>{s}</option>)}</select>}
+            <Tabs label="Status" value={status} onChange={v => { setStatus(v); if (v) setDormantOnly(false); }} items={[{ id: '', label: 'All' }, { id: 'active', label: 'Active' }, { id: 'suspended', label: 'Suspended' }]} />
+          </div>
+          {dormantOnly && <div className="flex items-center gap-2 rounded-lg bg-[#FFF8E8] px-3 py-2 text-xs text-[#6A4305]">
+            <AlertTriangle aria-hidden className="size-3.5" />Showing dormant distributors only (no order in 60+ days)
+            <button type="button" className="ml-auto underline" onClick={() => setDormantOnly(false)}>Clear filter</button>
+          </div>}
         </div>
         {error ? <div className="p-4"><ErrorPanel message={error} retry={reload} /></div> : loading && !data ? <div className="p-4"><Loading /></div> : sorted.length ? <>
           <Table label="Distributors">
-            <thead><tr><SortHeader label="Distributor" sortKey="name" sort={sort} onSort={onSort} /><th className={th}>Tier</th><th className={th}>Status</th>
-              <SortHeader label="Orders" sortKey="orders" sort={sort} onSort={onSort} align="right" /><SortHeader label="Booked value" sortKey="value" sort={sort} onSort={onSort} align="right" />
-              <SortHeader label="Joined" sortKey="joined" sort={sort} onSort={onSort} /><th className={`${th} text-right`}>Access</th></tr></thead>
-            <tbody>{paged.slice.map(d => (
-              <tr key={d.id}>
-                <td className={td}><p className="font-semibold">{d.businessName}</p><p className="text-xs text-[#6F786D]">{d.email}</p></td>
-                <td className={td}>{canManage ? <select aria-label={`Tier for ${d.businessName}`} disabled={busy} className="rounded-md border border-[#C9CDBF] bg-white px-2 py-1 text-xs"
-                  value={d.tier?.id ?? ''} onChange={e => void update(d, { tierId: e.target.value || null }, `Tier updated for ${d.businessName}.`)}>
-                  <option value="">No tier</option>{tiers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select> : d.tier?.name ?? '—'}</td>
-                <td className={td}><StatusBadge status={d.status} /></td>
-                <td className={`${td} text-right tabular-nums`}>{d.orderCount}</td><td className={`${td} text-right tabular-nums`}>{formatMoney(d.orderValueMinor)}</td>
-                <td className={`${td} text-xs`}>{formatDate(d.createdAt)}</td>
-                <td className={`${td} text-right`}>{canManage && (d.status === 'active'
-                  ? <Button size="sm" variant="outline" onClick={() => setSuspend(d)}>Suspend</Button>
-                  : <Button size="sm" variant="outline" loading={busy} onClick={() => void update(d, { status: 'active' }, `${d.businessName} reactivated.`)}>Reactivate</Button>)}</td>
-              </tr>))}</tbody>
-          </Table><Pager {...paged} /></> : <div className="p-5"><Empty icon={Users} title={q || status ? 'No distributors match' : 'No distributors yet'} text="Add a distributor to give them access to the distributor centre." /></div>}
+            <thead><tr><SortHeader label="Distributor" sortKey="name" sort={sort} onSort={onSort} /><th className={th}>State</th><th className={th}>Tier</th><th className={th}>Status</th>
+              <SortHeader label="Orders" sortKey="orders" sort={sort} onSort={onSort} align="right" /><SortHeader label="Value" sortKey="value" sort={sort} onSort={onSort} align="right" />
+              <SortHeader label="Last order" sortKey="lastOrder" sort={sort} onSort={onSort} /><th className={`${th} text-right`}>Access</th></tr></thead>
+            <tbody>{paged.slice.map(d => {
+              const isDormant = d.status === 'active' && (!d.lastOrderAt || Date.parse(d.lastOrderAt) < dormantCutoff);
+              return (
+                <tr key={d.id} className={isDormant ? 'bg-[#FFFBF0]' : ''}>
+                  <td className={td}><p className="font-semibold">{d.businessName}</p><p className="text-xs text-[#6F786D]">{d.email}</p></td>
+                  <td className={td}><span className="text-xs text-[#5A6258]">{d.state || '—'}</span></td>
+                  <td className={td}>{canManage ? <select aria-label={`Tier for ${d.businessName}`} disabled={busy} className="rounded-md border border-[#C9CDBF] bg-white px-2 py-1 text-xs"
+                    value={d.tier?.id ?? ''} onChange={e => void update(d, { tierId: e.target.value || null }, `Tier updated for ${d.businessName}.`)}>
+                    <option value="">No tier</option>{tiers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select> : d.tier?.name ?? '—'}</td>
+                  <td className={td}><StatusBadge status={d.status} /></td>
+                  <td className={`${td} text-right tabular-nums`}>{d.orderCount}</td><td className={`${td} text-right tabular-nums`}>{formatMoney(d.orderValueMinor)}</td>
+                  <td className={td}>{d.lastOrderAt ? <span className="text-xs text-[#5A6258]">{formatDate(d.lastOrderAt)}</span> : <span className="text-xs text-[#B7791F]">Never ordered</span>}</td>
+                  <td className={`${td} text-right`}>{canManage && (d.status === 'active'
+                    ? <Button size="sm" variant="outline" onClick={() => setSuspend(d)}>Suspend</Button>
+                    : <Button size="sm" variant="outline" loading={busy} onClick={() => void update(d, { status: 'active' }, `${d.businessName} reactivated.`)}>Reactivate</Button>)}</td>
+                </tr>);
+            })}</tbody>
+          </Table><Pager {...paged} /></> : <div className="p-5"><Empty icon={Users} title={q || status || stateFilter || dormantOnly ? 'No distributors match these filters' : 'No distributors yet'} text="Add a distributor to give them access to the distributor centre." /></div>}
       </Card>
       {creating && <NewDistributor tiers={tiers} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
       <Confirm open={!!suspend} danger title={`Suspend ${suspend?.businessName}?`} confirmLabel="Suspend access" busy={busy} onClose={() => setSuspend(null)}

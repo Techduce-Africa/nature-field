@@ -68,7 +68,8 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
   // ---------- Staff: overview ----------
   router.get('/admin/overview', wrap(async (req, res) => {
     const actor = await ctx.staff(req);
-    const [products, activeProducts, variants, distributors, orderGroups, posts, media, recentOrders] = await Promise.all([
+    const dormantCutoff = new Date(Date.now() - 60 * 86400000);
+    const [products, activeProducts, variants, distributors, orderGroups, posts, media, recentOrders, dormantCount] = await Promise.all([
       db.product.count(), db.product.count({ where: { status: 'active' } }),
       db.productVariant.findMany({ where: { active: true }, select: { stockOnHand: true, stockReserved: true, lowStockAt: true } }),
       db.distributorAccess.groupBy({ by: ['status'], _count: { _all: true } }),
@@ -77,6 +78,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
       db.mediaAsset.aggregate({ _count: { _all: true }, _sum: { sizeBytes: true } }),
       db.wholesaleOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 6,
         select: { id: true, reference: true, status: true, subtotalMinor: true, currency: true, createdAt: true, distributor: { select: { businessName: true } } } }),
+      db.distributorAccess.count({ where: { status: 'active', orders: { none: { createdAt: { gte: dormantCutoff } } } } }),
     ]);
     const stock = { in: 0, low: 0, out: 0 };
     for (const v of variants) stock[stockState(v).state as keyof typeof stock] += 1;
@@ -86,7 +88,7 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
     res.json({
       viewer: { email: actor.email, role: actor.role },
       catalogue: { products, activeProducts, skus: variants.length, stock },
-      distributors: Object.fromEntries(distributors.map(d => [d.status, d._count._all])),
+      distributors: { ...Object.fromEntries(distributors.map(d => [d.status, d._count._all])), dormant: dormantCount },
       wholesaleOrders: Object.fromEntries(orderGroups.map(g => [g.status, { count: g._count._all, valueMinor: g._sum.subtotalMinor ?? 0 }])),
       content: Object.fromEntries(posts.map(p => [p.status, p._count._all])),
       media: { files: media._count._all, bytes: media._sum.sizeBytes ?? 0 },
@@ -210,12 +212,44 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
   // ---------- Staff: distributors ----------
   router.get('/admin/distributors', wrap(async (req, res) => {
     await ctx.staff(req);
-    const distributors = await db.distributorAccess.findMany({ orderBy: { createdAt: 'desc' }, include: {
-      user: { select: { email: true } }, tier: { select: { id: true, name: true } },
-      orders: { select: { subtotalMinor: true, status: true } } } });
-    res.json({ distributors: distributors.map(d => ({ id: d.userId, email: d.user.email, businessName: d.businessName, status: d.status,
+    const stateFilter = typeof req.query.state === 'string' && req.query.state ? req.query.state : undefined;
+    const dormantOnly = req.query.dormant === 'true';
+    const dormantCutoff = new Date(Date.now() - 60 * 86400000);
+    const distributors = await db.distributorAccess.findMany({
+      where: {
+        ...(stateFilter ? { state: { equals: stateFilter, mode: 'insensitive' } } : {}),
+        ...(dormantOnly ? { status: 'active', orders: { none: { createdAt: { gte: dormantCutoff } } } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: { user: { select: { email: true } }, tier: { select: { id: true, name: true } },
+        orders: { select: { subtotalMinor: true, status: true, createdAt: true } } } });
+    const states = await db.distributorAccess.findMany({ distinct: ['state'], select: { state: true }, where: { state: { not: '' } }, orderBy: { state: 'asc' } });
+    res.json({ distributors: distributors.map(d => ({
+      id: d.userId, email: d.user.email, businessName: d.businessName, status: d.status, state: d.state,
       tier: d.tier, createdAt: d.createdAt, orderCount: d.orders.length,
-      orderValueMinor: d.orders.filter(o => !['rejected', 'cancelled'].includes(o.status)).reduce((s, o) => s + o.subtotalMinor, 0) })) });
+      lastOrderAt: d.orders.length ? d.orders.reduce((m, o) => o.createdAt > m ? o.createdAt : m, d.orders[0].createdAt).toISOString() : null,
+      orderValueMinor: d.orders.filter(o => !['rejected', 'cancelled'].includes(o.status)).reduce((s, o) => s + o.subtotalMinor, 0) })),
+      states: states.map(s => s.state) });
+  }));
+
+  router.get('/admin/analytics/territory', wrap(async (req, res) => {
+    await ctx.staff(req);
+    const orders = await db.wholesaleOrder.findMany({
+      where: { status: { notIn: ['rejected', 'cancelled'] } },
+      select: { subtotalMinor: true, totalUnits: true, currency: true, distributor: { select: { state: true, businessName: true } } },
+    });
+    const currency = orders[0]?.currency ?? 'NGN';
+    const byState = new Map<string, { state: string; orderCount: number; valueMinor: number; units: number; distributors: Set<string> }>();
+    for (const o of orders) {
+      const state = o.distributor.state || 'Unknown';
+      const row = byState.get(state) ?? { state, orderCount: 0, valueMinor: 0, units: 0, distributors: new Set() };
+      row.orderCount += 1; row.valueMinor += o.subtotalMinor; row.units += o.totalUnits;
+      row.distributors.add(o.distributor.businessName);
+      byState.set(state, row);
+    }
+    const territories = [...byState.values()].map(r => ({ ...r, distributorCount: r.distributors.size, distributors: undefined }))
+      .sort((a, b) => b.valueMinor - a.valueMinor);
+    res.json({ currency, territories });
   }));
   router.post('/admin/distributors', wrap(async (req, res) => {
     const actor = await ctx.staff(req, 'distributors.manage');

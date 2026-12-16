@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Boxes, ClipboardList, Download, FileText, HardDrive, Package, Search, Users } from 'lucide-react';
+import { AlertTriangle, Boxes, ClipboardList, Download, FileText, HardDrive, MapPin, Package, Search, Users } from 'lucide-react';
 import { useRouter } from '../../../app/router';
 import { Button } from '../../../components/ui';
 import { consoleApi, formatBytes, formatDate, formatMoney, type OrderStatus } from '../api';
@@ -58,11 +58,13 @@ export function OverviewPage() {
   const open = (orders.submitted?.count ?? 0);
   const bookedValue = ['submitted', 'approved', 'fulfilled'].reduce((s, k) => s + (orders[k as OrderStatus]?.valueMinor ?? 0), 0);
   const currency = data.recentOrders[0]?.currency ?? 'NGN';
+  const dormant = (data.distributors as Record<string, number>).dormant ?? 0;
   const attention = [
-    open && { text: `${open} wholesale order${open === 1 ? '' : 's'} awaiting review`, to: '/admin/orders' },
-    data.catalogue.stock.out && { text: `${data.catalogue.stock.out} active SKU${data.catalogue.stock.out === 1 ? ' is' : 's are'} out of stock`, to: '/admin/inventory' },
-    data.catalogue.stock.low && { text: `${data.catalogue.stock.low} SKU${data.catalogue.stock.low === 1 ? '' : 's'} at or below the low-stock level`, to: '/admin/inventory' },
-    (data.content.scheduled ?? 0) > 0 && { text: `${data.content.scheduled} content item${data.content.scheduled === 1 ? '' : 's'} scheduled`, to: '/admin/content' },
+    open && { text: `${open} wholesale order${open === 1 ? '' : 's'} waiting for review`, to: '/admin/orders' },
+    dormant > 0 && { text: `${dormant} active distributor${dormant === 1 ? '' : 's'} haven't placed an order in 60+ days`, to: '/admin/distributors' },
+    data.catalogue.stock.out && { text: `${data.catalogue.stock.out} product SKU${data.catalogue.stock.out === 1 ? ' is' : 's are'} out of stock`, to: '/admin/inventory' },
+    data.catalogue.stock.low && { text: `${data.catalogue.stock.low} SKU${data.catalogue.stock.low === 1 ? '' : 's'} ${data.catalogue.stock.low === 1 ? 'is' : 'are'} running low on stock`, to: '/admin/inventory' },
+    (data.content.scheduled ?? 0) > 0 && { text: `${data.content.scheduled} content item${data.content.scheduled === 1 ? '' : 's'} scheduled for publishing`, to: '/admin/content' },
   ].filter(Boolean) as { text: string; to: string }[];
   return (
     <div className="space-y-6">
@@ -166,9 +168,72 @@ export function ReportsPage() {
               <td className={`${td} w-48`}><div className="h-2 rounded-full bg-[#F0F1EC]"><div className="h-2 rounded-full bg-[#285B3B]" style={{ width: `${report.value ? (d.value / report.value) * 100 : 0}%` }} /></div></td></tr>)}</tbody>
           </Table> : <div className="p-5"><Empty title="No booked orders in this period" /></div>}
         </Card>
+        <Card title="Performance by state" description="Total wholesale order value placed by distributors in each state.">
+          <TerritoryPanel />
+        </Card>
       </>}
     </div>
   );
+}
+
+function TerritoryPanel() {
+  const { data, error, loading, reload } = useLoad(() => consoleApi.territoryAnalytics(), []);
+  if (error) return <ErrorPanel message={error} retry={reload} />;
+  if (loading || !data) return <Loading rows={3} />;
+  if (!data.territories.length) return <p className="text-sm text-[#5A6258]">No order data available yet. Territory figures will appear once distributors start placing orders.</p>;
+  const max = Math.max(1, ...data.territories.map(t => t.valueMinor));
+  return (
+    <div className="space-y-3">
+      {data.territories.slice(0, 10).map(t => (
+        <div key={t.state}>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="flex items-center gap-1.5 text-sm font-medium"><MapPin aria-hidden className="size-3.5 text-[#8A9186]" />{t.state}</span>
+            <span className="text-xs text-[#5A6258]">{formatMoney(t.valueMinor, data.currency)} · {t.orderCount} order{t.orderCount === 1 ? '' : 's'} · {t.distributorCount} distributor{t.distributorCount === 1 ? '' : 's'}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-[#F0F1EC]">
+            <div className="h-2 rounded-full bg-[#285B3B]" style={{ width: `${(t.valueMinor / max) * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const actionLabels: Record<string, string> = {
+  'product.created': 'Added a new product',
+  'product.updated': 'Updated a product',
+  'product.deleted': 'Deleted a product',
+  'stock.adjusted': 'Adjusted stock quantity',
+  'wholesale.order.approved': 'Approved a wholesale order',
+  'wholesale.order.fulfilled': 'Marked a wholesale order as fulfilled',
+  'wholesale.order.rejected': 'Rejected a wholesale order',
+  'wholesale.order.cancelled': 'Cancelled a wholesale order',
+  'distributor.created': 'Added a new distributor',
+  'distributor.updated': 'Updated distributor details',
+  'distributor.suspended': 'Suspended distributor access',
+  'distributor.reactivated': 'Reactivated distributor access',
+  'content.published': 'Published content',
+  'content.archived': 'Archived content',
+  'content.draft': 'Saved a content draft',
+  'media.uploaded': 'Uploaded a file',
+  'media.deleted': 'Deleted a file',
+  'workspace.switch': 'Switched workspace',
+  'draft.created': 'Created a configuration draft',
+  'draft.published': 'Published a configuration change',
+  'kyc.verified': 'Completed a KYC check',
+  'kyc.requested': 'Requested a KYC correction',
+  'application.approved': 'Approved a distributor application',
+  'application.rejected': 'Rejected a distributor application',
+  'staff.invited': 'Invited a staff member',
+  'staff.suspended': 'Suspended a staff account',
+  'settings.updated': 'Updated business settings',
+  'retail.order.transitioned': 'Updated a retail order status',
+  'retail.payment.verified': 'Verified a retail payment',
+};
+
+function humanAction(action: string): string {
+  if (action.startsWith('workspace.switch.')) return `Switched to ${action.split('.').pop()} workspace`;
+  return actionLabels[action] ?? action.replace(/\./g, ' → ');
 }
 
 const actionGroups = [['', 'All activity'], ['product', 'Products'], ['stock', 'Stock'], ['wholesale', 'Wholesale'], ['distributor', 'Distributors'],
@@ -195,7 +260,7 @@ export function ActivityPage() {
           <Table label="Activity">
             <thead><tr><th className={th}>When</th><th className={th}>Person</th><th className={th}>Action</th><th className={th}>Record</th><th className={th}>Reference</th></tr></thead>
             <tbody>{paged.slice.map(e => <tr key={e.id}><td className={`${td} whitespace-nowrap`}>{formatDate(e.occurredAt, true)}</td><td className={td}>{e.actor}</td>
-              <td className={td}><Badge tone={e.action.includes('deleted') || e.action.includes('rejected') ? 'red' : e.action.includes('created') || e.action.includes('publish') ? 'green' : 'grey'}>{e.action}</Badge></td>
+              <td className={td}><Badge tone={e.action.includes('delete') || e.action.includes('reject') || e.action.includes('suspend') ? 'red' : e.action.includes('create') || e.action.includes('publish') || e.action.includes('approve') || e.action.includes('verified') ? 'green' : 'grey'}>{humanAction(e.action)}</Badge></td>
               <td className={`${td} font-mono text-[11px] text-[#5A6258]`}>{e.resourceId.slice(0, 18)}</td><td className={`${td} font-mono text-[11px] text-[#5A6258]`}>{e.correlationId.slice(0, 12)}</td></tr>)}</tbody>
           </Table><Pager {...paged} /></> : <div className="p-5"><Empty icon={FileText} title="No matching activity" /></div>}
       </Card>
