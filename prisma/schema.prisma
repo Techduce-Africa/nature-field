@@ -47,6 +47,25 @@ model DistributorAccess {
   phone        String                   @default("") @db.VarChar(30)
   city         String                   @default("") @db.VarChar(80)
   state        String                   @default("") @db.VarChar(80)
+  country      String                   @default("NG") @db.Char(2)
+  checkIns     DistributorCheckIn[]
+}
+
+model DistributorCheckIn {
+  id            String            @id @default(uuid())
+  distributorId String
+  distributor   DistributorAccess @relation(fields: [distributorId], references: [userId], onDelete: Cascade)
+  staffId       String
+  staff         StaffAccess       @relation(fields: [staffId], references: [userId])
+  checkInType   String            @db.VarChar(40)
+  outcome       String            @default("") @db.VarChar(40)
+  notes         String            @default("") @db.VarChar(1000)
+  followUpDate  DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([distributorId, createdAt])
+  @@index([staffId, createdAt])
 }
 
 enum ProductStatus {
@@ -281,8 +300,8 @@ enum StaffStatus {
 }
 
 model StaffAccess {
-  userId    String            @id
-  user      User              @relation(fields: [userId], references: [id])
+  userId    String               @id
+  user      User                 @relation(fields: [userId], references: [id])
   role      StaffRole
   status    StaffStatus
   drafts    SettingDraft[]
@@ -290,6 +309,7 @@ model StaffAccess {
   media     MediaAsset[]
   posts     ContentPost[]
   revisions ContentRevision[]
+  checkIns  DistributorCheckIn[]
 }
 
 enum MediaVisibility {

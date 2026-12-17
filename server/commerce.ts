@@ -9,6 +9,7 @@ import { accrueWholesaleRewards } from './engagement';
 import { notify, notifyAdmins } from './notify';
 import { canTransition, MAX_STORED_INTEGER, wholesaleQuote, type QuoteLineInput } from './wholesaleRules';
 import { catalogueCsvRoutes } from './catalogueCsv';
+import { classifyLocation, zoneForState, normaliseState, NG_ZONES, countryName } from './geography';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const money = z.number().int().min(0).max(MAX_STORED_INTEGER);
@@ -251,6 +252,312 @@ export function commerceRoutes(router: Router, db: Database, ctx: ApiContext, au
       .sort((a, b) => b.valueMinor - a.valueMinor);
     res.json({ currency, territories });
   }));
+
+  // ---------- Distributor intelligence: summary stats ----------
+  router.get('/admin/analytics/intelligence', wrap(async (req, res) => {
+    await ctx.staff(req, 'distributors.manage');
+    const dormantCutoff60 = new Date(Date.now() - 60 * 86400000);
+    const dormantCutoff30 = new Date(Date.now() - 30 * 86400000);
+    const dormantCutoff90 = new Date(Date.now() - 90 * 86400000);
+    const [allDistributors, orders, orderLines] = await Promise.all([
+      db.distributorAccess.findMany({
+        select: {
+          userId: true, businessName: true, status: true, state: true, city: true, country: true, phone: true,
+          createdAt: true, user: { select: { email: true, name: true } },
+          orders: { select: { id: true, createdAt: true, status: true, subtotalMinor: true, currency: true, totalUnits: true }, orderBy: { createdAt: 'desc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.wholesaleOrder.findMany({
+        where: { status: { notIn: ['rejected', 'cancelled'] } },
+        select: { id: true, subtotalMinor: true, totalUnits: true, currency: true, status: true, createdAt: true,
+          distributor: { select: { userId: true, businessName: true, state: true, country: true, city: true } },
+          lines: { select: { productName: true, variantName: true, sku: true, units: true, lineTotalMinor: true, packs: true } },
+        },
+      }),
+      db.wholesaleOrderLine.findMany({
+        select: { productName: true, variantName: true, sku: true, units: true, lineTotalMinor: true, packs: true,
+          order: { select: { status: true, distributor: { select: { state: true, country: true, city: true } } } },
+        },
+        where: { order: { status: { notIn: ['rejected', 'cancelled'] } } },
+      }),
+    ]);
+
+    const currency = orders[0]?.currency ?? 'NGN';
+
+    // Distributor segments
+    const now = Date.now();
+    const distributorStats = allDistributors.map(d => {
+      const loc = classifyLocation(d.state, d.country);
+      const qualifyingOrders = d.orders.filter(o => !['rejected', 'cancelled'].includes(o.status));
+      const lastOrderDate = qualifyingOrders[0]?.createdAt ?? null;
+      const totalValue = qualifyingOrders.reduce((s, o) => s + o.subtotalMinor, 0);
+      const msInactive = lastOrderDate ? now - lastOrderDate.getTime() : Infinity;
+      const dormant30 = !lastOrderDate || msInactive > 30 * 86400000;
+      const dormant60 = !lastOrderDate || msInactive > 60 * 86400000;
+      const dormant90 = !lastOrderDate || msInactive > 90 * 86400000;
+      const neverOrdered = qualifyingOrders.length === 0;
+      return { ...d, loc, qualifyingOrders, lastOrderDate, totalValue, dormant30, dormant60, dormant90, neverOrdered };
+    });
+
+    // Geographic breakdown
+    type GeoRow = { key: string; label: string; group: string; distributorCount: number; activeCount: number; orderCount: number; valueMinor: number; units: number; dormantCount: number; neverOrderedCount: number };
+    const byZone = new Map<string, GeoRow>();
+    const byState = new Map<string, GeoRow>();
+    const byCountry = new Map<string, GeoRow>();
+    let diasporaCount = 0, unassignedCount = 0, nigeriaCount = 0;
+
+    for (const d of distributorStats) {
+      const { group, canonicalState, zone, country } = d.loc;
+      const isActive = d.qualifyingOrders.length > 0;
+      const orderCount = d.qualifyingOrders.length;
+      const val = d.totalValue;
+      const units = d.qualifyingOrders.reduce((s, o) => s + o.totalUnits, 0);
+
+      if (group === 'diaspora') {
+        diasporaCount++;
+        const cKey = country;
+        const cRow = byCountry.get(cKey) ?? { key: cKey, label: countryName(cKey), group: 'diaspora', distributorCount: 0, activeCount: 0, orderCount: 0, valueMinor: 0, units: 0, dormantCount: 0, neverOrderedCount: 0 };
+        cRow.distributorCount++; if (isActive) cRow.activeCount++; cRow.orderCount += orderCount; cRow.valueMinor += val; cRow.units += units;
+        if (d.dormant60) cRow.dormantCount++; if (d.neverOrdered) cRow.neverOrderedCount++;
+        byCountry.set(cKey, cRow);
+      } else if (group === 'nigeria') {
+        nigeriaCount++;
+        if (zone) {
+          const zRow = byZone.get(zone) ?? { key: zone, label: zone, group: 'zone', distributorCount: 0, activeCount: 0, orderCount: 0, valueMinor: 0, units: 0, dormantCount: 0, neverOrderedCount: 0 };
+          zRow.distributorCount++; if (isActive) zRow.activeCount++; zRow.orderCount += orderCount; zRow.valueMinor += val; zRow.units += units;
+          if (d.dormant60) zRow.dormantCount++; if (d.neverOrdered) zRow.neverOrderedCount++;
+          byZone.set(zone, zRow);
+        }
+        if (canonicalState) {
+          const sRow = byState.get(canonicalState) ?? { key: canonicalState, label: canonicalState, group: 'state', distributorCount: 0, activeCount: 0, orderCount: 0, valueMinor: 0, units: 0, dormantCount: 0, neverOrderedCount: 0 };
+          sRow.distributorCount++; if (isActive) sRow.activeCount++; sRow.orderCount += orderCount; sRow.valueMinor += val; sRow.units += units;
+          if (d.dormant60) sRow.dormantCount++; if (d.neverOrdered) sRow.neverOrderedCount++;
+          byState.set(canonicalState, sRow);
+        }
+      } else {
+        unassignedCount++;
+      }
+    }
+
+    // Territory coverage: zones/states with no distributor
+    const coveredZones = new Set(byZone.keys());
+    const coveredStates = new Set(byState.keys());
+    const uncoveredZones = Object.keys(NG_ZONES).filter(z => !coveredZones.has(z));
+    const uncoveredStates = Object.values(NG_ZONES).flat().filter(s => !coveredStates.has(s));
+
+    // Summary
+    const totalDistributors = allDistributors.length;
+    const activeDistributors = distributorStats.filter(d => d.qualifyingOrders.length > 0).length;
+    const dormant60Count = distributorStats.filter(d => d.dormant60 && !d.neverOrdered).length;
+    const neverOrderedCount = distributorStats.filter(d => d.neverOrdered).length;
+    const totalOrderValue = orders.reduce((s, o) => s + o.subtotalMinor, 0);
+    const totalOrders = orders.length;
+    const avgOrderValue = totalOrders ? Math.round(totalOrderValue / totalOrders) : 0;
+    const totalUnits = orders.reduce((s, o) => s + o.totalUnits, 0);
+    const coveredTerritoryCount = byState.size + byCountry.size;
+
+    res.json({
+      currency,
+      summary: {
+        totalDistributors, activeDistributors, dormant60: dormant60Count, neverOrdered: neverOrderedCount,
+        nigeria: nigeriaCount, diaspora: diasporaCount, unassigned: unassignedCount,
+        totalOrders, totalOrderValue, avgOrderValue, totalUnits,
+        coveredTerritoryCount, uncoveredZoneCount: uncoveredZones.length, uncoveredStateCount: uncoveredStates.length,
+      },
+      zones: [...byZone.values()].sort((a, b) => b.valueMinor - a.valueMinor),
+      states: [...byState.values()].sort((a, b) => b.valueMinor - a.valueMinor),
+      countries: [...byCountry.values()].sort((a, b) => b.valueMinor - a.valueMinor),
+      uncoveredZones,
+      uncoveredStates,
+    });
+  }));
+
+  // ---------- Products by location ----------
+  router.get('/admin/analytics/products-by-location', wrap(async (req, res) => {
+    await ctx.staff(req, 'distributors.manage');
+    const { state: stateFilter, zone: zoneFilter, country: countryFilter, productName: productFilter } = req.query as Record<string, string>;
+
+    const lines = await db.wholesaleOrderLine.findMany({
+      where: { order: { status: { notIn: ['rejected', 'cancelled'] } } },
+      select: {
+        productName: true, variantName: true, sku: true, units: true, lineTotalMinor: true, packs: true,
+        order: {
+          select: {
+            currency: true, status: true,
+            distributor: { select: { state: true, country: true, city: true } },
+          },
+        },
+      },
+    });
+
+    const currency = lines[0]?.order.currency ?? 'NGN';
+
+    type ProductRow = { productName: string; variantName: string; sku: string; units: number; orders: Set<string>; valueMinor: number };
+    const byProduct = new Map<string, ProductRow>();
+
+    for (const line of lines) {
+      const dist = line.order.distributor;
+      const loc = classifyLocation(dist.state, dist.country);
+
+      // Apply filters
+      if (countryFilter && loc.country !== countryFilter) continue;
+      if (stateFilter) {
+        const canon = normaliseState(stateFilter);
+        if (loc.canonicalState !== canon) continue;
+      }
+      if (zoneFilter && loc.zone !== zoneFilter) continue;
+      if (productFilter && !line.productName.toLowerCase().includes(productFilter.toLowerCase())) continue;
+
+      const key = `${line.productName}|||${line.variantName}`;
+      const row = byProduct.get(key) ?? { productName: line.productName, variantName: line.variantName, sku: line.sku, units: 0, orders: new Set(), valueMinor: 0 };
+      row.units += line.units;
+      row.orders.add(line.sku + '---' + JSON.stringify(dist)); // approximate unique order count
+      row.valueMinor += line.lineTotalMinor;
+      byProduct.set(key, row);
+    }
+
+    const totalValue = [...byProduct.values()].reduce((s, r) => s + r.valueMinor, 0);
+    const products = [...byProduct.values()]
+      .map(r => ({ ...r, orderCount: r.orders.size, orders: undefined, sharePercent: totalValue ? Math.round((r.valueMinor / totalValue) * 100) : 0 }))
+      .sort((a, b) => b.valueMinor - a.valueMinor);
+
+    res.json({ currency, products, totalValue });
+  }));
+
+  // ---------- Distributor leaderboard ----------
+  router.get('/admin/analytics/leaderboard', wrap(async (req, res) => {
+    await ctx.staff(req, 'distributors.manage');
+    const { sortBy = 'value', state: stateFilter, zone: zoneFilter, country: countryFilter, period } = req.query as Record<string, string>;
+
+    let dateFrom: Date | undefined;
+    if (period === '30d') dateFrom = new Date(Date.now() - 30 * 86400000);
+    else if (period === '60d') dateFrom = new Date(Date.now() - 60 * 86400000);
+    else if (period === '90d') dateFrom = new Date(Date.now() - 90 * 86400000);
+    else if (period === '7d') dateFrom = new Date(Date.now() - 7 * 86400000);
+
+    const distributors = await db.distributorAccess.findMany({
+      select: {
+        userId: true, businessName: true, status: true, state: true, city: true, country: true, phone: true, tierId: true,
+        createdAt: true, user: { select: { email: true, name: true } },
+        tier: { select: { name: true } },
+        orders: {
+          where: {
+            status: { notIn: ['rejected', 'cancelled'] },
+            ...(dateFrom ? { createdAt: { gte: dateFrom } } : {}),
+          },
+          select: { id: true, subtotalMinor: true, totalUnits: true, currency: true, status: true, createdAt: true },
+        },
+      },
+    });
+
+    const currency = 'NGN';
+    type LeaderboardRow = {
+      userId: string; businessName: string; status: string;
+      location: { state: string; city: string; country: string; zone: string | null; canonicalState: string | null };
+      email: string; phone: string; tierName: string | null;
+      totalValue: number; totalUnits: number; orderCount: number; avgOrder: number;
+      lastOrderDate: Date | null; joinedAt: Date; currency: string;
+    };
+    const rows: LeaderboardRow[] = [];
+    for (const d of distributors) {
+      const loc = classifyLocation(d.state, d.country);
+      if (countryFilter && loc.country !== countryFilter) continue;
+      if (stateFilter && loc.canonicalState !== normaliseState(stateFilter)) continue;
+      if (zoneFilter && loc.zone !== zoneFilter) continue;
+
+      const totalValue = d.orders.reduce((s, o) => s + o.subtotalMinor, 0);
+      const totalUnits = d.orders.reduce((s, o) => s + o.totalUnits, 0);
+      const orderCount = d.orders.length;
+      const avgOrder = orderCount ? Math.round(totalValue / orderCount) : 0;
+      const lastOrder = [...d.orders].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+      rows.push({
+        userId: d.userId, businessName: d.businessName, status: d.status,
+        location: { state: d.state, city: d.city, country: d.country, zone: loc.zone, canonicalState: loc.canonicalState },
+        email: d.user.email, phone: d.phone, tierName: d.tier?.name ?? null,
+        totalValue, totalUnits, orderCount, avgOrder,
+        lastOrderDate: lastOrder?.createdAt ?? null,
+        joinedAt: d.createdAt,
+        currency,
+      });
+    }
+
+    rows.sort((a, b) => {
+      if (sortBy === 'orders') return b.orderCount - a.orderCount;
+      if (sortBy === 'units') return b.totalUnits - a.totalUnits;
+      if (sortBy === 'avg') return b.avgOrder - a.avgOrder;
+      return b.totalValue - a.totalValue;
+    });
+
+    res.json({ currency, distributors: rows });
+  }));
+
+  // ---------- Check-ins ----------
+  router.post('/admin/distributors/:id/checkins', wrap(async (req, res) => {
+    const actor = await ctx.staff(req, 'distributors.manage');
+    const id = idParam(req);
+    await db.distributorAccess.findUniqueOrThrow({ where: { userId: id } });
+    const input = parse(z.strictObject({
+      checkInType: z.enum(['general', 'sales_followup', 'dormancy_followup', 'product_demand', 'support', 'territory_development', 'onboarding_followup']),
+      outcome: z.enum(['contacted', 'no_response', 'interested', 'requires_support', 'requires_training', 'follow_up_required', 'resolved', '']).default(''),
+      notes: z.string().trim().max(1000).default(''),
+      followUpDate: z.string().datetime().optional(),
+    }), req.body, 'INVALID_CHECKIN');
+
+    const checkIn = await db.$transaction(async tx => {
+      const record = await tx.distributorCheckIn.create({
+        data: {
+          distributorId: id, staffId: actor.id,
+          checkInType: input.checkInType, outcome: input.outcome, notes: input.notes,
+          followUpDate: input.followUpDate ? new Date(input.followUpDate) : null,
+        },
+        include: { staff: { include: { user: { select: { name: true, email: true } } } } },
+      });
+      await recordAudit(tx, actor.id, 'distributor.checkin', id, res.locals.correlationId);
+      return record;
+    });
+    res.json({ checkIn: { ...checkIn, staffName: checkIn.staff.user.name, staffEmail: checkIn.staff.user.email, staff: undefined } });
+  }));
+
+  router.get('/admin/distributors/:id/checkins', wrap(async (req, res) => {
+    await ctx.staff(req, 'distributors.manage');
+    const id = idParam(req);
+    const checkIns = await db.distributorCheckIn.findMany({
+      where: { distributorId: id },
+      include: { staff: { include: { user: { select: { name: true, email: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    res.json({ checkIns: checkIns.map(c => ({ ...c, staffName: c.staff.user.name, staffEmail: c.staff.user.email, staff: undefined })) });
+  }));
+
+  // ---------- Territory opportunity gaps ----------
+  router.get('/admin/analytics/opportunities', wrap(async (req, res) => {
+    await ctx.staff(req, 'distributors.manage');
+    const distributors = await db.distributorAccess.findMany({
+      select: { userId: true, businessName: true, state: true, country: true, orders: { select: { id: true }, where: { status: { notIn: ['rejected', 'cancelled'] } } } },
+    });
+
+    const statesWithDist = new Set<string>();
+    const statesWithOrders = new Set<string>();
+    for (const d of distributors) {
+      const loc = classifyLocation(d.state, d.country);
+      if (loc.canonicalState) {
+        statesWithDist.add(loc.canonicalState);
+        if (d.orders.length > 0) statesWithOrders.add(loc.canonicalState);
+      }
+    }
+
+    const allNgStates = Object.values(NG_ZONES).flat();
+    const noDistributor = allNgStates.filter(s => !statesWithDist.has(s));
+    const noOrders = [...statesWithDist].filter(s => !statesWithOrders.has(s));
+
+    res.json({
+      noDistributor: noDistributor.map(s => ({ state: s, zone: zoneForState(s) })),
+      noOrders: noOrders.map(s => ({ state: s, zone: zoneForState(s) })),
+    });
+  }));
+
   router.post('/admin/distributors', wrap(async (req, res) => {
     const actor = await ctx.staff(req, 'distributors.manage');
     const input = parse(z.strictObject({

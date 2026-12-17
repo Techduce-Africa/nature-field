@@ -208,6 +208,12 @@ export const consoleApi = {
     send<{ movement: Movement }>(`/admin/variants/${variantId}/stock`, 'POST', data),
   distributors: (p?: { state?: string; dormant?: boolean }) => get<{ distributors: Distributor[]; states: string[] }>(`/admin/distributors${qs({ state: p?.state, dormant: p?.dormant ? 'true' : undefined })}`),
   territoryAnalytics: () => get<{ currency: string; territories: TerritoryRow[] }>('/admin/analytics/territory'),
+  intelligenceOverview: () => get<IntelligenceOverview>('/admin/analytics/intelligence'),
+  productsByLocation: (p?: { state?: string; zone?: string; country?: string; productName?: string }) => get<{ currency: string; products: ProductLocationRow[]; totalValue: number }>(`/admin/analytics/products-by-location${qs(p ?? {})}`),
+  distributorLeaderboard: (p?: { sortBy?: string; state?: string; zone?: string; country?: string; period?: string }) => get<{ currency: string; distributors: LeaderboardRow[] }>(`/admin/analytics/leaderboard${qs(p ?? {})}`),
+  createCheckIn: (distributorId: string, data: { checkInType: string; outcome: string; notes: string; followUpDate?: string }) => send<{ checkIn: CheckIn }>(`/admin/distributors/${distributorId}/checkins`, 'POST', data),
+  getCheckIns: (distributorId: string) => get<{ checkIns: CheckIn[] }>(`/admin/distributors/${distributorId}/checkins`),
+  opportunityGaps: () => get<{ noDistributor: { state: string; zone: string | null }[]; noOrders: { state: string; zone: string | null }[] }>('/admin/analytics/opportunities'),
   createDistributor: (data: { email: string; businessName: string; initialPassword: string; tierId: string | null }) =>
     send<{ id: string }>('/admin/distributors', 'POST', data),
   updateDistributor: (id: string, data: { businessName?: string; status?: 'active' | 'suspended'; tierId?: string | null }) =>
@@ -320,6 +326,35 @@ export interface DistributorApplicationStatus {
   createdAt: string; updatedAt: string; identityStatus: string; businessStatus: string; authorityStatus: string; category: string;
 }
 export interface TerritoryRow { state: string; orderCount: number; valueMinor: number; units: number; distributorCount: number }
+
+export interface GeoRow { key: string; label: string; group: string; distributorCount: number; activeCount: number; orderCount: number; valueMinor: number; units: number; dormantCount: number; neverOrderedCount: number }
+export interface IntelligenceOverview {
+  currency: string;
+  summary: {
+    totalDistributors: number; activeDistributors: number; dormant60: number; neverOrdered: number;
+    nigeria: number; diaspora: number; unassigned: number;
+    totalOrders: number; totalOrderValue: number; avgOrderValue: number; totalUnits: number;
+    coveredTerritoryCount: number; uncoveredZoneCount: number; uncoveredStateCount: number;
+  };
+  zones: GeoRow[];
+  states: GeoRow[];
+  countries: GeoRow[];
+  uncoveredZones: string[];
+  uncoveredStates: string[];
+}
+export interface ProductLocationRow { productName: string; variantName: string; sku: string; units: number; orderCount: number; valueMinor: number; sharePercent: number }
+export interface LeaderboardRow {
+  userId: string; businessName: string; status: string;
+  location: { state: string; city: string; country: string; zone: string | null; canonicalState: string | null };
+  email: string; phone: string; tierName: string | null;
+  totalValue: number; totalUnits: number; orderCount: number; avgOrder: number;
+  lastOrderDate: string | null; joinedAt: string; currency: string;
+}
+export interface CheckIn {
+  id: string; distributorId: string; staffId: string; staffName: string; staffEmail: string;
+  checkInType: string; outcome: string; notes: string; followUpDate: string | null;
+  createdAt: string; updatedAt: string;
+}
 export interface DistributorProfile { businessName: string; contactName: string; email: string; phone: string; city: string; state: string; createdAt: string; referralCode: string | null; tier: string | null }
 export interface Finance {
   currency: string; rates: { cashbackBasisPoints: number | null; referralBasisPoints: number | null }; entries: LedgerEntry[]; payments: PaymentRecord[];

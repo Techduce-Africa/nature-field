@@ -1,6 +1,6 @@
 import React, { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, BarChart3, Boxes, ChevronDown, ClipboardList, FileText, Image as ImageIcon, LayoutDashboard, LogOut, Menu,
+  Activity, BarChart3, Boxes, ChevronDown, ClipboardList, FileText, Globe, Image as ImageIcon, LayoutDashboard, LogOut, Menu,
   Package, Settings2, ShieldCheck, Store, Truck, Users, X,
 } from 'lucide-react';
 import { isDeveloperPreview, useRouter } from '../../app/router';
@@ -29,6 +29,7 @@ const SupportDeskPage = lazy(() => import('./admin/Engagement').then(m => ({ def
 const FinancePage = lazy(() => import('./admin/Finance').then(m => ({ default: m.FinancePage })));
 const EnquiriesPage = lazy(() => import('./admin/Enquiries').then(m => ({ default: m.EnquiriesPage })));
 const UsersPage = lazy(() => import('./admin/Users').then(m => ({ default: m.UsersPage })));
+const IntelligencePage = lazy(() => import('./admin/Intelligence').then(m => ({ default: m.IntelligencePage })));
 
 type Need = Permission | readonly Permission[];
 interface ConsoleState { me: Me; role: string; permissions: readonly Permission[]; can(need: Need): boolean; canManage: boolean }
@@ -48,6 +49,7 @@ const nav = [
   { group: 'Workspace', items: [
     { path: '/admin', label: 'Overview', icon: LayoutDashboard },
     { path: '/admin/reports', label: 'Reports', icon: BarChart3 },
+    { path: '/admin/intelligence', label: 'Distributor Intelligence', icon: Globe, need: 'distributors.manage' as Need },
   ] },
   { group: 'Commerce', items: [
     { path: '/admin/orders', label: 'Wholesale orders', icon: ClipboardList },
@@ -117,6 +119,7 @@ function PageBody({ path }: { path: string }) {
     case '/admin/content': case '/admin/cms': return <ContentPage />;
     case '/admin/media': return <MediaPage />;
     case '/admin/activity': return <ActivityPage />;
+    case '/admin/intelligence': return <IntelligencePage />;
     default: return null;
   }
 }
