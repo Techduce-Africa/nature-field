@@ -182,13 +182,21 @@ export function Select({ label, hint, children, ...props }: React.SelectHTMLAttr
 }
 export function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (value: boolean) => void; label: string; description?: string }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4">
-      <span><span className="block text-sm font-semibold text-[#1F241F]">{label}</span>{description && <span className="block text-xs text-[#5A6258]">{description}</span>}</span>
-      <button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-6 w-[2.75rem] shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B] ${checked ? 'bg-[#285B3B]' : 'bg-[#C9CDBF]'}`}>
-        <span className={`absolute top-[3px] size-[18px] rounded-full bg-white shadow-md transition-transform duration-200 ${checked ? 'translate-x-[1.375rem]' : 'translate-x-[3px]'}`} />
-      </button>
-    </label>
+    <div className={`rounded-xl border p-3.5 transition-colors ${checked ? 'border-[#9EBF9A] bg-[#F5FAF3]' : 'border-[#E4E5DC] bg-white'}`}>
+      <label className="flex cursor-pointer items-start justify-between gap-4">
+        <span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-sm font-semibold text-[#1F241F]">{label}</span>
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors ${checked ? 'bg-[#285B3B] text-white' : 'bg-[#E4E5DC] text-[#8A9186]'}`}>{checked ? 'On' : 'Off'}</span>
+          </span>
+          {description && <span className="mt-0.5 block text-xs text-[#5A6258]">{description}</span>}
+        </span>
+        <button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)}
+          className={`relative mt-0.5 h-6 w-[2.75rem] shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285B3B] ${checked ? 'bg-[#285B3B]' : 'bg-[#C9CDBF]'}`}>
+          <span className={`absolute top-[3px] size-[18px] rounded-full bg-white shadow-md transition-transform duration-200 ${checked ? 'translate-x-[1.375rem]' : 'translate-x-[3px]'}`} />
+        </button>
+      </label>
+    </div>
   );
 }
 

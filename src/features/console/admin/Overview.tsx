@@ -168,33 +168,96 @@ export function ReportsPage() {
               <td className={`${td} w-48`}><div className="h-2 rounded-full bg-[#F0F1EC]"><div className="h-2 rounded-full bg-[#285B3B]" style={{ width: `${report.value ? (d.value / report.value) * 100 : 0}%` }} /></div></td></tr>)}</tbody>
           </Table> : <div className="p-5"><Empty title="No booked orders in this period" /></div>}
         </Card>
-        <Card title="Performance by state" description="Total wholesale order value placed by distributors in each state.">
-          <TerritoryPanel />
+        <Card title="Territory intelligence" description="Wholesale performance ranked by state — value, order volume, distributor reach and average order size.">
+          <TerritorySection />
         </Card>
       </>}
     </div>
   );
 }
 
+const rankStyle = [
+  { bg: 'bg-[#F5A623]', text: 'text-[#7A4F01]', bar: '#F5A623', label: '#' },
+  { bg: 'bg-[#9EA9AC]', text: 'text-[#374347]', bar: '#9EA9AC', label: '#' },
+  { bg: 'bg-[#C07940]', text: 'text-[#5C3415]', bar: '#C07940', label: '#' },
+];
+const defaultRank = { bg: 'bg-[#E9EAE3]', text: 'text-[#5A6258]', bar: '#285B3B', label: '#' };
+
 function TerritoryPanel() {
   const { data, error, loading, reload } = useLoad(() => consoleApi.territoryAnalytics(), []);
   if (error) return <ErrorPanel message={error} retry={reload} />;
-  if (loading || !data) return <Loading rows={3} />;
-  if (!data.territories.length) return <p className="text-sm text-[#5A6258]">No order data available yet. Territory figures will appear once distributors start placing orders.</p>;
+  if (loading || !data) return <Loading rows={4} />;
+  if (!data.territories.length) return (
+    <div className="rounded-2xl border border-dashed border-[#C9CDBF] p-8 text-center">
+      <MapPin aria-hidden className="mx-auto mb-2 size-8 text-[#C9CDBF]" />
+      <p className="font-medium text-[#5A6258]">No territory data yet</p>
+      <p className="mt-1 text-sm text-[#8A9186]">Figures appear as soon as distributors start placing orders.</p>
+    </div>
+  );
   const max = Math.max(1, ...data.territories.map(t => t.valueMinor));
+  const total = data.territories.reduce((s, t) => s + t.valueMinor, 0);
   return (
-    <div className="space-y-3">
-      {data.territories.slice(0, 10).map(t => (
-        <div key={t.state}>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="flex items-center gap-1.5 text-sm font-medium"><MapPin aria-hidden className="size-3.5 text-[#8A9186]" />{t.state}</span>
-            <span className="text-xs text-[#5A6258]">{formatMoney(t.valueMinor, data.currency)} · {t.orderCount} order{t.orderCount === 1 ? '' : 's'} · {t.distributorCount} distributor{t.distributorCount === 1 ? '' : 's'}</span>
+    <div className="space-y-2">
+      {data.territories.map((t, i) => {
+        const rank = rankStyle[i] ?? defaultRank;
+        const pct = Math.round((t.valueMinor / max) * 100);
+        const share = total ? Math.round((t.valueMinor / total) * 100) : 0;
+        const avgOrder = t.orderCount ? Math.round(t.valueMinor / t.orderCount) : 0;
+        return (
+          <div key={t.state} className="group rounded-xl border border-[#EEEFE8] bg-white p-3 transition-shadow hover:shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${rank.bg} ${rank.text}`}>
+                {i + 1}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#1D2B1F]">{t.state}</span>
+                  <span className="text-sm font-bold text-[#1D472D]">{formatMoney(t.valueMinor, data.currency)}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#F0F1EC]">
+                  <div className="h-1.5 rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: rank.bar }} />
+                </div>
+                <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[#8A9186]">
+                  <span>{t.distributorCount} distributor{t.distributorCount === 1 ? '' : 's'}</span>
+                  <span>·</span>
+                  <span>{t.orderCount} order{t.orderCount === 1 ? '' : 's'}</span>
+                  <span>·</span>
+                  <span>avg {formatMoney(avgOrder, data.currency)}/order</span>
+                  <span className="ml-auto font-medium text-[#5A6258]">{share}% of total</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[#F0F1EC]">
-            <div className="h-2 rounded-full bg-[#285B3B]" style={{ width: `${(t.valueMinor / max) * 100}%` }} />
+        );
+      })}
+    </div>
+  );
+}
+
+function TerritorySection() {
+  const { data, error, loading, reload } = useLoad(() => consoleApi.territoryAnalytics(), []);
+  const totalValue = (data?.territories ?? []).reduce((s, t) => s + t.valueMinor, 0);
+  const topState = data?.territories[0];
+  const totalDist = (data?.territories ?? []).reduce((s, t) => s + t.distributorCount, 0);
+  return (
+    <div className="space-y-4">
+      {!error && !loading && data && data.territories.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl bg-[#F1F7EE] p-3 text-center">
+            <p className="text-xs font-medium text-[#5A6258]">Total territory value</p>
+            <p className="mt-1 text-lg font-bold text-[#1D472D]">{formatMoney(totalValue, data.currency)}</p>
+          </div>
+          <div className="rounded-xl bg-[#F1F7EE] p-3 text-center">
+            <p className="text-xs font-medium text-[#5A6258]">Leading state</p>
+            <p className="mt-1 text-lg font-bold text-[#1D472D]">{topState?.state ?? '—'}</p>
+          </div>
+          <div className="rounded-xl bg-[#F1F7EE] p-3 text-center">
+            <p className="text-xs font-medium text-[#5A6258]">Active territories</p>
+            <p className="mt-1 text-lg font-bold text-[#1D472D]">{data.territories.length}</p>
           </div>
         </div>
-      ))}
+      )}
+      {error ? <ErrorPanel message={error} retry={reload} /> : loading ? <Loading rows={4} /> : <TerritoryPanel />}
     </div>
   );
 }

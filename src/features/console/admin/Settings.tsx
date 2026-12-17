@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { Activity, ArrowRight, BookOpen, FileText, Package, ShoppingBag, Users } from 'lucide-react';
 import { useRouter } from '../../../app/router';
 import { Button } from '../../../components/ui';
 import { useConsole } from '../AdminConsole';
@@ -9,11 +9,11 @@ import type { Permission } from '../../../services/staffPermissions';
 import { PlatformSections, StaffPanel } from './SettingsSections';
 
 const sections = [
-  { path: '/admin/store-settings', title: 'Retail checkout', description: 'Manage available payment methods and current flat delivery charges.' },
-  { path: '/admin/wholesale', title: 'Wholesale rules', description: 'Manage wholesale eligibility, tiers, pack pricing and order minimums.' },
-  { path: '/admin/finance', title: 'Finance and rewards', description: 'Review financial records and manage current cashback and referral rates.' },
-  { path: '/admin/content', title: 'Content and policies', description: 'Manage published website pages and policy content.' },
-  { path: '/admin/activity', title: 'Activity log', description: 'Review administrative actions and their audit history.' },
+  { path: '/admin/store-settings', icon: ShoppingBag, title: 'Retail checkout', description: 'Set up how customers pay and how much delivery costs. Turn payment methods on or off and update flat delivery fees here.' },
+  { path: '/admin/wholesale', icon: Package, title: 'Wholesale rules', description: "Control who can order wholesale, what tiers exist, and what each tier's minimum order and pack prices are." },
+  { path: '/admin/finance', icon: FileText, title: 'Finance and rewards', description: 'Review the financial ledger and adjust cashback and referral commission rates for distributors.' },
+  { path: '/admin/content', icon: BookOpen, title: 'Content and policies', description: 'Write, publish and update website pages, blog posts and policy documents like returns and privacy.' },
+  { path: '/admin/activity', icon: Activity, title: 'Activity log', description: 'See a full history of every admin action taken on the platform — who did what, and when.' },
 ];
 
 const fields = [
@@ -99,9 +99,21 @@ export function SettingsPage() {
     {tab === 'staff' && <Card title="Staff & roles" description="Invite staff, assign roles and suspend access. Role changes apply on the person’s next action."><StaffPanel /></Card>}
     {(tab === 'kyc' || tab === 'delivery' || tab === 'tax' || tab === 'payments') && <PlatformSections key={tab} show={tab} />}
     {tab === 'more' && <section aria-label="Operational settings" className="grid gap-4 sm:grid-cols-2">
-      {sections.map(({ path, title, description }) => <Card key={path} title={title} description={description}>
-        <Button type="button" variant="outline" onClick={() => navigate(path)}>Open {title.toLowerCase()} <ArrowRight aria-hidden className="size-4" /></Button>
-      </Card>)}
+      {sections.map(({ path, icon: Icon, title, description }) => (
+        <button key={path} type="button" onClick={() => navigate(path)}
+          className="group flex flex-col gap-3 rounded-2xl border border-[#E4E5DC] bg-white p-5 text-left transition-all hover:border-[#9EBF9A] hover:shadow-sm active:scale-[0.99]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F1F7EE] text-[#285B3B] transition-colors group-hover:bg-[#E0EFDA]">
+              <Icon aria-hidden className="size-5" />
+            </div>
+            <ArrowRight aria-hidden className="size-4 text-[#9EBF9A] opacity-0 transition-opacity group-hover:opacity-100" />
+          </div>
+          <div>
+            <p className="font-semibold text-[#1D2B1F]">{title}</p>
+            <p className="mt-1 text-sm text-[#5A6258]">{description}</p>
+          </div>
+        </button>
+      ))}
     </section>}
   </div>;
 }

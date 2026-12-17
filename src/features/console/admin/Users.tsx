@@ -14,6 +14,13 @@ function ImpersonationDialog({ result, onClose }: { result: ImpersonationResult;
   const [copied, setCopied] = useState(false);
   const url = result.portalUrl ? `${window.location.origin}${result.portalUrl}` : null;
 
+  // Auto-open the portal in a new tab as soon as the dialog mounts
+  const opened = useState(false);
+  if (url && !opened[0]) {
+    opened[1](true);
+    window.open(url, '_blank', 'noopener');
+  }
+
   async function copy() {
     if (!url) return;
     await navigator.clipboard.writeText(url);
@@ -24,28 +31,40 @@ function ImpersonationDialog({ result, onClose }: { result: ImpersonationResult;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-[#285B3B]">Open as user</p>
-        <h2 className="mt-1 font-editorial text-xl font-semibold text-[#1D472D]">Impersonating {result.targetName}</h2>
-        <p className="mt-2 text-sm text-[#5A6258]">A session link has been generated for <span className="font-medium">{result.targetEmail}</span>. This link expires in 2 hours and can only be used once.</p>
-        {url ? (
-          <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-2 rounded-xl bg-[#F5F6F1] p-3">
-              <p className="flex-1 truncate font-mono text-xs text-[#2F362F]">{url}</p>
-              <button onClick={() => void copy()} className="shrink-0 rounded p-1.5 text-[#285B3B] hover:bg-[#E4E5DC]">
-                <Copy aria-hidden className="size-4" />
-              </button>
-            </div>
-            {copied && <p role="status" className="text-xs text-[#285B3B]">Link copied to clipboard.</p>}
-            <div className="flex gap-2">
-              <Button onClick={() => window.open(url, '_blank', 'noopener')} className="flex items-center gap-2">
-                <ExternalLink aria-hidden className="size-4" /> Open in new tab
-              </Button>
-              <Button variant="outline" onClick={onClose}>Close</Button>
-            </div>
+        <div className="mb-4 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F1F7EE]">
+            <UserCheck aria-hidden className="size-5 text-[#285B3B]" />
           </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#285B3B]">Viewing as user</p>
+            <h2 className="font-editorial text-lg font-semibold text-[#1D472D]">{result.targetName}</h2>
+          </div>
+        </div>
+        {url ? (
+          <>
+            <div className="rounded-xl border border-[#CFE0C9] bg-[#F1F7EE] p-3 text-sm text-[#1D472D]">
+              <p className="font-medium">Portal opened in a new tab</p>
+              <p className="mt-0.5 text-xs text-[#5A6258]">Signed in as <span className="font-medium">{result.targetEmail}</span>. This session expires in 2 hours.</p>
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="flex items-center gap-2 rounded-lg bg-[#F7F7F3] px-3 py-2">
+                <p className="flex-1 truncate font-mono text-xs text-[#5A6258]">{url}</p>
+                <button onClick={() => void copy()} className="shrink-0 rounded p-1 text-[#285B3B] hover:bg-[#E4E5DC]" aria-label="Copy link">
+                  <Copy aria-hidden className="size-3.5" />
+                </button>
+              </div>
+              {copied && <p role="status" className="text-xs text-[#285B3B]">Link copied.</p>}
+              <div className="flex gap-2 pt-1">
+                <Button onClick={() => window.open(url, '_blank', 'noopener')} className="flex items-center gap-2">
+                  <ExternalLink aria-hidden className="size-4" /> Open again
+                </Button>
+                <Button variant="outline" onClick={onClose}>Done</Button>
+              </div>
+            </div>
+          </>
         ) : (
-          <div className="mt-4 space-y-3">
-            <p className="text-sm text-[#5A6258]">This user has no customer or distributor portal to open. You can still reset their password or manage their access.</p>
+          <div className="space-y-3">
+            <p className="text-sm text-[#5A6258]">This account has no customer or distributor portal. You can reset their password or manage access from the user list.</p>
             <Button variant="outline" onClick={onClose}>Close</Button>
           </div>
         )}
