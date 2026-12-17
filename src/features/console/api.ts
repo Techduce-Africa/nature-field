@@ -449,10 +449,10 @@ export const platformApi = {
   // User management
   adminCustomers: (q?: string) => get<{ customers: AdminCustomer[] }>(`/admin/users/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   adminCustomer: (userId: string) => get<{ customer: AdminCustomer & { orders: RetailOrder[]; addresses: Address[] } }>(`/admin/users/customers/${userId}`),
-  updateAdminCustomer: (userId: string, data: { displayName?: string; phone?: string; active?: boolean }) =>
+  updateAdminCustomer: (userId: string, data: { displayName?: string; phone?: string; active?: boolean; email?: string }) =>
     send(`/admin/users/customers/${userId}`, 'PATCH', data),
   adminDistributors: (q?: string) => get<{ distributors: AdminDistributor[] }>(`/admin/users/distributors${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  updateAdminDistributor: (userId: string, data: { businessName?: string; phone?: string; status?: 'active' | 'suspended' }) =>
+  updateAdminDistributor: (userId: string, data: { businessName?: string; phone?: string; status?: 'active' | 'suspended'; email?: string; city?: string; state?: string }) =>
     send(`/admin/users/distributors/${userId}`, 'PATCH', data),
   generatePasswordReset: (userId: string) => send<{ resetUrl: string; expiresAt: string; email: string }>(`/admin/users/${userId}/password-reset`, 'POST', {}),
   generateImpersonation: (userId: string) => send<ImpersonationResult>(`/admin/users/${userId}/impersonate`, 'POST', {}),

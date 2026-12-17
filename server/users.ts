@@ -62,8 +62,16 @@ export function usersRoutes(router: Router, db: Database, ctx: ApiContext, auth:
       displayName: z.string().trim().min(1).max(100).optional(),
       phone: z.string().trim().max(30).optional(),
       active: z.boolean().optional(),
+      email: z.string().trim().email().max(254).optional(),
     }), req.body, 'INVALID_INPUT');
-    const updated = await db.customerAccess.update({ where: { userId }, data: input });
+    const { email, ...accessData } = input;
+    if (email) {
+      const conflict = await db.user.findUnique({ where: { email } });
+      if (conflict && conflict.id !== userId) throw new ApiError(409, 'EMAIL_TAKEN', 'That email address is already registered to another account.');
+      await db.user.update({ where: { id: userId }, data: { email } });
+      await db.session.deleteMany({ where: { userId } });
+    }
+    const updated = await db.customerAccess.update({ where: { userId }, data: accessData });
     if (input.active === false) await db.session.deleteMany({ where: { userId } });
     res.json({ userId: updated.userId, displayName: updated.displayName, phone: updated.phone, active: updated.active });
     void db.$transaction(tx => import('./http').then(({ recordAudit }) =>
@@ -103,8 +111,18 @@ export function usersRoutes(router: Router, db: Database, ctx: ApiContext, auth:
       businessName: z.string().trim().min(1).max(120).optional(),
       phone: z.string().trim().max(30).optional(),
       status: z.enum(['active', 'suspended']).optional(),
+      email: z.string().trim().email().max(254).optional(),
+      city: z.string().trim().max(80).optional(),
+      state: z.string().trim().max(80).optional(),
     }), req.body, 'INVALID_INPUT');
-    const updated = await db.distributorAccess.update({ where: { userId }, data: input });
+    const { email, ...accessData } = input;
+    if (email) {
+      const conflict = await db.user.findUnique({ where: { email } });
+      if (conflict && conflict.id !== userId) throw new ApiError(409, 'EMAIL_TAKEN', 'That email address is already registered to another account.');
+      await db.user.update({ where: { id: userId }, data: { email } });
+      await db.session.deleteMany({ where: { userId } });
+    }
+    const updated = await db.distributorAccess.update({ where: { userId }, data: accessData });
     if (input.status === 'suspended') await db.session.deleteMany({ where: { userId } });
     res.json({ userId: updated.userId, businessName: updated.businessName, status: updated.status });
     void db.$transaction(tx => import('./http').then(({ recordAudit }) =>

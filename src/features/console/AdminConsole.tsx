@@ -42,7 +42,7 @@ export function useConsole() {
   if (!value) throw new Error('useConsole must be used inside the admin console');
   return { ...value, canManage: scope ? value.can(scope) : value.canManage };
 }
-const settingsNeeds: Need = ['settings.business', 'settings.commerce', 'settings.security', 'staff.manage', 'kyc.configure'];
+const settingsNeeds: Need = ['settings.business', 'settings.commerce', 'settings.security', 'staff.manage', 'kyc.configure', 'customers.manage', 'distributors.manage'];
 const applicationNeeds: Need = ['distributors.manage', 'kyc.review'];
 
 const nav = [
@@ -54,7 +54,6 @@ const nav = [
   { group: 'Commerce', items: [
     { path: '/admin/orders', label: 'Wholesale orders', icon: ClipboardList },
     { path: '/admin/retail-orders', label: 'Retail orders', icon: ClipboardList },
-    { path: '/admin/user-management', label: 'User management', icon: Users, need: ['customers.manage', 'distributors.manage'] as Need },
     { path: '/admin/customers', label: 'Customers (legacy)', icon: Users },
     { path: '/admin/products', label: 'Products', icon: Package },
     { path: '/admin/inventory', label: 'Inventory', icon: Boxes },

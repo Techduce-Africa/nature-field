@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Activity, ArrowRight, BookOpen, FileText, Package, ShoppingBag, Users } from 'lucide-react';
+﻿import { useState, type FormEvent } from 'react';
+import { Activity, ArrowRight, BookOpen, FileText, Package, ShoppingBag } from 'lucide-react';
 import { useRouter } from '../../../app/router';
 import { Button } from '../../../components/ui';
 import { useConsole } from '../AdminConsole';
@@ -7,13 +7,14 @@ import { errorText, platformApi, type BusinessProfile, type BusinessProfileInput
 import { Card, ErrorPanel, Loading, PageHeader, Tabs, TextArea, TextInput, useLoad, useNotice } from '../kit';
 import type { Permission } from '../../../services/staffPermissions';
 import { PlatformSections, StaffPanel } from './SettingsSections';
+import { UserManagementPanel } from './Users';
 
 const sections = [
   { path: '/admin/store-settings', icon: ShoppingBag, title: 'Retail checkout', description: 'Set up how customers pay and how much delivery costs. Turn payment methods on or off and update flat delivery fees here.' },
   { path: '/admin/wholesale', icon: Package, title: 'Wholesale rules', description: "Control who can order wholesale, what tiers exist, and what each tier's minimum order and pack prices are." },
   { path: '/admin/finance', icon: FileText, title: 'Finance and rewards', description: 'Review the financial ledger and adjust cashback and referral commission rates for distributors.' },
   { path: '/admin/content', icon: BookOpen, title: 'Content and policies', description: 'Write, publish and update website pages, blog posts and policy documents like returns and privacy.' },
-  { path: '/admin/activity', icon: Activity, title: 'Activity log', description: 'See a full history of every admin action taken on the platform — who did what, and when.' },
+  { path: '/admin/activity', icon: Activity, title: 'Activity log', description: 'See a full history of every admin action taken on the platform - who did what, and when.' },
 ];
 
 const fields = [
@@ -76,14 +77,16 @@ function BusinessProfilePanel() {
   return <BusinessProfileForm key={data.profile.version} profile={data.profile} reload={reload} />;
 }
 
-type Tab = 'business' | 'staff' | 'kyc' | 'delivery' | 'tax' | 'payments' | 'more';
-const tabs: { id: Tab; label: string; need: Permission }[] = [
+type Need = Permission | readonly Permission[];
+type Tab = 'business' | 'staff' | 'kyc' | 'delivery' | 'tax' | 'payments' | 'users' | 'more';
+const tabs: { id: Tab; label: string; need: Need }[] = [
   { id: 'business', label: 'Business profile', need: 'settings.business' },
   { id: 'staff', label: 'Staff & roles', need: 'staff.manage' },
   { id: 'kyc', label: 'Distributor KYC', need: 'kyc.configure' },
   { id: 'delivery', label: 'Delivery zones', need: 'settings.commerce' },
   { id: 'tax', label: 'Tax', need: 'settings.commerce' },
   { id: 'payments', label: 'Payments & integrations', need: 'settings.commerce' },
+  { id: 'users', label: 'User management', need: ['customers.manage', 'distributors.manage'] as const },
 ];
 
 export function SettingsPage() {
@@ -96,8 +99,9 @@ export function SettingsPage() {
     <PageHeader eyebrow="Governance" title="Settings" description="Configure the business, staff access, distributor verification, delivery, tax and payment choices." />
     <Tabs label="Settings sections" value={tab} onChange={setTab} items={allowed.map(({ id, label }) => ({ id, label }))} />
     {tab === 'business' && <Card title="Business profile" description="Internal business record. Saving this profile does not publish changes to the storefront."><BusinessProfilePanel /></Card>}
-    {tab === 'staff' && <Card title="Staff & roles" description="Invite staff, assign roles and suspend access. Role changes apply on the person’s next action."><StaffPanel /></Card>}
+    {tab === 'staff' && <Card title="Staff & roles" description="Invite staff, assign roles and suspend access. Role changes apply on the person's next action."><StaffPanel /></Card>}
     {(tab === 'kyc' || tab === 'delivery' || tab === 'tax' || tab === 'payments') && <PlatformSections key={tab} show={tab} />}
+    {tab === 'users' && <Card title="User management" description="View, edit and manage customer and distributor accounts. All changes are audited."><UserManagementPanel /></Card>}
     {tab === 'more' && <section aria-label="Operational settings" className="grid gap-4 sm:grid-cols-2">
       {sections.map(({ path, icon: Icon, title, description }) => (
         <button key={path} type="button" onClick={() => navigate(path)}
